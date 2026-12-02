@@ -55,10 +55,8 @@ export const ro: Dictionary = {
     cvFilter: 'CV (JSON)',
     unsavedChanges: {
       message: 'Modificările din CV nu au fost salvate.',
-      closeDetail: 'Dacă închizi fereastra acum, ultimele modificări se vor pierde.',
       quitDetail: (appName) =>
         `Dacă închizi ${appName} acum, ultimele modificări se vor pierde.`,
-      closeAnyway: 'Închide oricum',
       quitAnyway: 'Ieși oricum',
       backToEditor: 'Înapoi la editor'
     }
