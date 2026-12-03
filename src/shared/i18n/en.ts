@@ -66,10 +66,8 @@ export const en = {
     // Natywne pytanie przy zamykaniu okna lub aplikacji, gdy edytor CV nie zdołał zapisać zmian.
     unsavedChanges: {
       message: 'Your changes to the CV weren’t saved.',
-      closeDetail: 'If you close the window now, your latest changes will be lost.',
       quitDetail: (appName: string) =>
         `If you quit ${appName} now, your latest changes will be lost.`,
-      closeAnyway: 'Close Anyway',
       quitAnyway: 'Quit Anyway',
       backToEditor: 'Back to Editor'
     }

@@ -55,10 +55,8 @@ export const nl: Dictionary = {
     cvFilter: 'CV (JSON)',
     unsavedChanges: {
       message: 'Je wijzigingen in het cv zijn niet bewaard.',
-      closeDetail: 'Als je het venster nu sluit, gaan je laatste wijzigingen verloren.',
       quitDetail: (appName) =>
         `Als je ${appName} nu stopt, gaan je laatste wijzigingen verloren.`,
-      closeAnyway: 'Toch sluiten',
       quitAnyway: 'Toch stoppen',
       backToEditor: 'Terug naar editor'
     }

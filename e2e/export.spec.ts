@@ -11,6 +11,8 @@ import { HELP_URL, PRIVACY_URL, REPORT_ISSUE_URL, SPONSOR_URL } from '../src/sha
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 
 let app: ElectronApplication
+// Proces aplikacji, także po jej zakończeniu (Playwright nie udostępnia go już przez `app`).
+let appProcess: ReturnType<ElectronApplication['process']>
 let window: Page
 let outputDir: string
 
@@ -45,6 +47,7 @@ async function launch({
       ? { executablePath: packagedExecutable, args: [userDataDir], env, colorScheme: null }
       : { args: ['.', userDataDir], env, colorScheme: null }
   )
+  appProcess = app.process()
   window = await app.firstWindow()
 }
 
@@ -55,7 +58,8 @@ test.beforeEach(async () => {
 })
 
 test.afterEach(async () => {
-  await app.close()
+  // Test mógł już zakończyć aplikację (np. zamknięciem okna).
+  if (!appExited()) await app.close()
   await rm(outputDir, { recursive: true, force: true })
 })
 
@@ -3101,7 +3105,7 @@ async function slowDownAutosave() {
 
 const updateCalls = () => app.evaluate(() => (globalThis as { updateCalls?: number }).updateCalls ?? 0)
 
-// Zamyka okno aplikacji jak Cmd+W albo czerwony przycisk (bez kończenia aplikacji).
+// Zamyka okno aplikacji jak Cmd+W albo czerwony przycisk (co kończy aplikację, #144).
 async function closeAppWindow() {
   await app.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()
@@ -3109,6 +3113,11 @@ async function closeAppWindow() {
       ?.close()
   })
 }
+
+// Czy proces aplikacji już się zakończył (sam albo sygnałem).
+const appExited = () => appProcess.exitCode !== null || appProcess.signalCode !== null
+// Kod wyjścia procesu aplikacji; `null`, dopóki działa.
+const appExitCode = () => appProcess.exitCode
 
 const appWindowCount = () =>
   app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((window) => window.isVisible()).length)
@@ -3143,11 +3152,12 @@ async function editDuringSave() {
   await window.getByLabel('Full name').fill('Ewa Nowak')
 }
 
-test('closing the window right after an edit waits for the save in progress and the change queued behind it', async () => {
+// Aplikacja jest jednookienkowa: zamknięcie okna (Cmd+W, czerwony przycisk, Plik → Zamknij okno) zapisuje dane
+// i kończy aplikację także na macOS (Apple App Review, Guideline 4 – Design; #144).
+test('closing the window right after an edit waits for the save in progress and the change queued behind it, then quits', async () => {
   await editDuringSave()
   await closeAppWindow()
-  await expect.poll(appWindowCount, { timeout: 10_000 }).toBe(0)
-  await app.close()
+  await expect.poll(appExitCode, { timeout: 10_000 }).toBe(0)
   await launch()
   await openFirstCv()
   await expect(window.getByLabel('Full name')).toHaveValue('Ewa Nowak')
@@ -3161,7 +3171,7 @@ test('quitting right after an edit waits for the save in progress and the change
   await expect(window.getByLabel('Full name')).toHaveValue('Ewa Nowak')
 })
 
-test('closing the window after a failed autosave asks natively: Back to Editor keeps it open, Close Anyway closes it', async () => {
+test('closing the window after a failed autosave asks natively whether to quit: Back to Editor keeps the app running, Quit Anyway quits', async () => {
   await openFirstCv()
   await breakAutosave()
   await window.getByLabel('Full name').fill('Jane Doe')
@@ -3174,8 +3184,8 @@ test('closing the window after a failed autosave asks natively: Back to Editor k
   expect(options).toMatchObject({
     type: 'warning',
     message: 'Your changes to the CV weren’t saved.',
-    detail: 'If you close the window now, your latest changes will be lost.',
-    buttons: ['Close Anyway', 'Back to Editor'],
+    detail: 'If you quit CV Drawer now, your latest changes will be lost.',
+    buttons: ['Quit Anyway', 'Back to Editor'],
     defaultId: 1,
     cancelId: 1
   })
@@ -3184,7 +3194,7 @@ test('closing the window after a failed autosave asks natively: Back to Editor k
 
   await setMessageBoxResponse(0)
   await closeAppWindow()
-  await expect.poll(appWindowCount).toBe(0)
+  await expect.poll(appExitCode).toBe(0)
 })
 
 test('quitting after a failed autosave asks natively, and Back to Editor keeps the app running', async () => {
@@ -3205,31 +3215,45 @@ test('quitting after a failed autosave asks natively, and Back to Editor keeps t
   expect(await appWindowCount()).toBe(1)
   await expect(window.getByLabel('Full name')).toHaveValue('Jane Doe')
 
-  // Zamknięcie okna po „Wróć do edytora” to już nie zakończenie aplikacji.
+  // Zamknięcie okna po „Wróć do edytora” też kończy aplikację, więc pyta tymi samymi słowami.
   await closeAppWindow()
   await expect.poll(async () => (await messageBoxCalls()).length).toBe(2)
-  expect((await messageBoxCalls())[1]).toMatchObject({ buttons: ['Close Anyway', 'Back to Editor'] })
+  expect((await messageBoxCalls())[1]).toEqual(options)
 
   // `afterEach` kończy aplikację: „Zakończ mimo to”.
   await setMessageBoxResponse(0)
 })
 
-test('closing the window from the CV library or with saved changes asks nothing', async () => {
+// Natywne okno komunikatu odpowiada „Wróć do edytora”, więc gdyby zapytało, aplikacja by się nie zakończyła.
+test('closing the window with saved changes or from the CV library asks nothing and quits', async () => {
   await openFirstCv()
   await stubMessageBox(1)
   await window.getByLabel('Full name').fill('Jane Doe')
   await expect(window.getByRole('status').filter({ hasText: 'Changes saved' })).toBeVisible()
   await closeAppWindow()
-  await expect.poll(appWindowCount).toBe(0)
-  expect(await messageBoxCalls()).toEqual([])
+  await expect.poll(appExitCode).toBe(0)
 
-  await app.close()
   await launch()
-  await stubMessageBox(1)
+  await openFirstCv()
+  await expect(window.getByLabel('Full name')).toHaveValue('Jane Doe')
+  await window.getByRole('button', { name: '← CV library' }).click()
   await expect(window.getByRole('list', { name: 'CV list' })).toBeVisible()
+  await stubMessageBox(1)
   await closeAppWindow()
-  await expect.poll(appWindowCount).toBe(0)
-  expect(await messageBoxCalls()).toEqual([])
+  await expect.poll(appExitCode).toBe(0)
+})
+
+test('closing the window while the PDF is prepared quits right away and cancels the export', async () => {
+  await stubSaveDialog(join(outputDir, 'cancelled.pdf'))
+  // Strona wydruku nigdy nie zgłasza gotowości, więc eksport trwa aż do limitu (30 s). Aplikacja kończy się od razu,
+  // zamiast czekać na wydruk i potem pokazać okno zapisu bez okna aplikacji.
+  await app.evaluate(({ ipcMain }) => ipcMain.removeAllListeners('print:ready'))
+  await openFirstCv()
+  await window.getByRole('button', { name: 'Export to PDF' }).click()
+  await expect(window.getByRole('progressbar', { name: 'Preparing the PDF…' })).toBeVisible()
+  await closeAppWindow()
+  await expect.poll(appExitCode, { timeout: 10_000 }).toBe(0)
+  await expect(access(join(outputDir, 'cancelled.pdf'))).rejects.toThrow()
 })
 
 test('in the editor File → Export to PDF… and Export JSON… export the open CV, the JSON with the change typed just before', async () => {

@@ -55,10 +55,8 @@ export const cs: Dictionary = {
     cvFilter: 'CV (JSON)',
     unsavedChanges: {
       message: 'Změny v životopisu nebyly uloženy.',
-      closeDetail: 'Pokud teď okno zavřete, poslední změny se ztratí.',
       quitDetail: (appName) =>
         `Pokud teď ukončíte ${appName}, poslední změny se ztratí.`,
-      closeAnyway: 'Přesto zavřít',
       quitAnyway: 'Přesto ukončit',
       backToEditor: 'Zpět do editoru'
     }
