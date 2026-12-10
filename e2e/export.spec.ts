@@ -1117,7 +1117,7 @@ test('exports the open CV to an editable DOCX from the toolbar and from File →
   await expect(failed).toHaveCount(0)
 })
 
-test('clicking a row handle opens its menu; Escape and a click outside close it and return focus to the handle', async () => {
+test('clicking a row handle opens its menu; Escape closes it and returns focus to the handle, and a click outside closes it', async () => {
   await openFirstCv()
   const handle = elementsHandle('section “Languages”')
   await expect(handle).toHaveAttribute('aria-haspopup', 'menu')
@@ -1135,13 +1135,14 @@ test('clicking a row handle opens its menu; Escape and a click outside close it 
   await expect(handle).toHaveAttribute('aria-expanded', 'false')
   await expect(handle).toBeFocused()
 
-  // Kliknięcie poza menu (w puste miejsce Inspektora) też zamyka i wraca na uchwyt.
+  // Kliknięcie poza menu (w nagłówek Inspektora, poza przyciskami) też zamyka. Fokus idzie za kliknięciem, jak zawsze
+  // w przeglądarce (dawny test klikał pasek przewijania formularza, który fokusu nie zmienia; dół Inspektora to zależnie
+  // od wysokości okna przycisk grupy albo puste miejsce, więc tam wynik nie był stały).
   await handle.click()
   await expect(rowMenu()).toBeVisible()
-  const panel = (await inspector().boundingBox())!
-  await window.mouse.click(panel.x + panel.width - 4, panel.y + panel.height - 4)
+  await inspector().getByRole('heading', { name: 'Document', exact: true }).click()
   await expect(rowMenu()).toHaveCount(0)
-  await expect(handle).toBeFocused()
+  await expect(handle).toHaveAttribute('aria-expanded', 'false')
 
   // Ponowne kliknięcie uchwytu zamyka otwarte menu.
   await handle.click()
