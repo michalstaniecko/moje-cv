@@ -294,58 +294,26 @@ describe('update check state', () => {
   })
 })
 
-describe('form width preference', () => {
-  test('is not set before the form has been resized', async () => {
-    expect((await repository.get()).formWidth).toBeUndefined()
-  })
+describe('settings from versions with the CV form', () => {
+  // `formWidth` i `editorSidebar` zapisywały wersje z CV form (#135); ich wartości – także takie, których tamte wersje
+  // by nie przyjęły – nie blokują pliku ustawień.
+  const old = { schemaVersion: 1, clauses: [], defaultClauseId: null, appearance: 'dark' }
 
-  test('a chosen form width is kept in the settings file next to the other preferences', async () => {
-    await repository.setAppearance('dark')
-    await repository.setFormWidth(520)
+  for (const obsolete of [
+    { formWidth: 520, editorSidebar: 'form' },
+    { formWidth: -10, editorSidebar: 'outline' },
+    { formWidth: 'wide', editorSidebar: 'floating' }
+  ]) {
+    test(`a file with ${JSON.stringify(obsolete)} loads with the other settings intact and drops them on the next save`, async () => {
+      await writeFile(settingsPath, JSON.stringify({ ...old, ...obsolete }))
 
-    expect(await createSettingsRepository(settingsPath).get()).toMatchObject({ appearance: 'dark', formWidth: 520 })
-    expect(JSON.parse(await readFile(settingsPath, 'utf8')).formWidth).toBe(520)
-  })
+      expect(await repository.get()).toEqual(old)
 
-  test('a width that is not a positive whole number is rejected and not saved', async () => {
-    for (const width of [0, -10, 12.5]) await expect(repository.setFormWidth(width)).rejects.toThrow()
-    expect((await repository.get()).formWidth).toBeUndefined()
-  })
-})
-
-describe('editor sidebar preference', () => {
-  test('is not set before the sidebar has been switched – the editor then shows the Outline', async () => {
-    expect((await repository.get()).editorSidebar).toBeUndefined()
-  })
-
-  test('a chosen sidebar is kept in the settings file next to the other preferences', async () => {
-    await repository.setFormWidth(520)
-    await repository.setEditorSidebar('form')
-    expect(await createSettingsRepository(settingsPath).get()).toMatchObject({ formWidth: 520, editorSidebar: 'form' })
-
-    await repository.setEditorSidebar('collapsed')
-    expect(JSON.parse(await readFile(settingsPath, 'utf8')).editorSidebar).toBe('collapsed')
-  })
-
-  test('an unknown sidebar is rejected and not saved', async () => {
-    await repository.setEditorSidebar('form')
-    await expect(repository.setEditorSidebar('wide' as never)).rejects.toThrow()
-    expect((await repository.get()).editorSidebar).toBe('form')
-  })
-
-  test('a settings file without the sidebar, or with an unknown one, loads with the other settings intact', async () => {
-    const old = { schemaVersion: 1, clauses: [], defaultClauseId: null, appearance: 'dark', formWidth: 500 }
-    await writeFile(settingsPath, JSON.stringify(old))
-    expect(await repository.get()).toEqual(old)
-
-    await writeFile(settingsPath, JSON.stringify({ ...old, editorSidebar: 'floating' }))
-    const loaded = await repository.get()
-    expect(loaded).toMatchObject(old)
-    expect(loaded.editorSidebar).toBeUndefined()
-    // Następny zapis zastępuje nieznaną wartość.
-    await repository.setAppearance('light')
-    expect(JSON.parse(await readFile(settingsPath, 'utf8'))).not.toHaveProperty('editorSidebar')
-  })
+      await repository.setAppearance('light')
+      const saved = JSON.parse(await readFile(settingsPath, 'utf8'))
+      expect(saved).toEqual({ ...old, appearance: 'light' })
+    })
+  }
 })
 
 describe('damaged settings file', () => {
@@ -367,8 +335,6 @@ describe('damaged settings file', () => {
       await expect(repository.setAppearance('dark')).rejects.toThrow()
       await expect(repository.setAppearance(null)).rejects.toThrow()
       await expect(repository.setWindowState({ x: 0, y: 0, width: 1000, height: 700, maximized: false })).rejects.toThrow()
-      await expect(repository.setFormWidth(520)).rejects.toThrow()
-      await expect(repository.setEditorSidebar('form')).rejects.toThrow()
 
       expect(await readFile(settingsPath, 'utf8')).toBe(content)
     })
