@@ -13,8 +13,7 @@ import {
   updateExperienceItem,
   updateSection
 } from '../editor/documentEdits'
-import { educationName, entryName, removeContactLabel } from '../editor/fields/entryNames'
-import { sectionName } from '../editor/fields/SectionTitleField'
+import { educationName, entryName, removeContactLabel, sectionName } from '../editor/fields/entryNames'
 import type { MoveOffset } from '../editor/moveShortcut'
 import type { RemoveWithUndo } from '../editor/removalUndo'
 import { RowMenu, type RowMenuAction } from '../editor/RowMenu'
@@ -250,8 +249,6 @@ export function useBlockMenu({
             const next = neighbourAfterHiding(fragments, new Set([fragment.key]))
             session.datePopover.close()
             onRemove(entry.remove, {
-              entryId: itemId,
-              listId: sectionId,
               restore: () => session.activeField.request({ key: entry.firstField, fragment: fragment.key }, window.document, 'end')
             })
             if (next) focusAfterChange(next, 'fragment')
@@ -291,8 +288,6 @@ export function useBlockMenu({
             if (at === -1) return
             const next = contacts[at + 1] ?? contacts[at - 1]
             onRemove(removeContact(contact.id), {
-              entryId: contact.id,
-              listId: 'contacts',
               restore: () => session.focusPart({ kind: 'contacts', contactId: contact.id })
             })
             if (next) session.focusPart({ kind: 'contacts', contactId: next.id })

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CvDocument } from '../domain/schema'
 import type { CvEditor } from '../editor/cvEditor'
 import { setPhotoHidden, updateHeader } from '../editor/documentEdits'
-import { usePhotoPicker } from '../editor/fields/PhotoField'
+import { usePhotoPicker } from '../editor/fields/usePhotoPicker'
 import type { RemoveWithUndo } from '../editor/removalUndo'
 import { useDictionary } from '../i18n'
 import { PHOTO_SWITCH_SELECTOR } from '../inspector/CvElements'
@@ -15,7 +15,7 @@ import type { Fragment } from './fragmentRects'
 // zostaje w CV – fokus na przełącznik „Show photo on CV” na liście „CV elements” Inspektora, który je przywraca; docs/specs/
 // outline-instead-of-cv-form.md, D2) i „Remove photo” (z „Removed. Undo”). Ukrytego zdjęcia nie ma na stronach, więc nie
 // ma też przycisku.
-// Okno kadrowania zostaje modalnym `dialog` jak w CV form (`usePhotoPicker`); po nim fokus wraca na przycisk, który je
+// Okno kadrowania jest modalnym `dialog` (`usePhotoPicker`, wspólny z panelem zdjęcia w Inspektorze); po nim fokus wraca na przycisk, który je
 // otworzył. Escape zamyka popover i wraca na przycisk zdjęcia; „Undo” po usunięciu – też na niego, gdy wróci na stronę.
 // `button(fragment)` – przycisk zdjęcia na jego fragmencie (warstwa rysuje go w kolejności fragmentów, czyli czytania
 // strony); `popover` – otwarty Field popover zdjęcia albo nic.
@@ -62,8 +62,6 @@ export function usePhotoEditing({
   const remove = () => {
     setOpen(false)
     onRemove(updateHeader({ photo: null }), {
-      entryId: 'photo',
-      listId: 'photo',
       restore: () => {
         focusWhenBack.current = true
       }

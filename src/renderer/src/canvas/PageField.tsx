@@ -15,7 +15,7 @@ import { offsetOf, readSelection, writeSelection, type ActiveFieldStore } from '
 //   czysty tekst pilnują obsługi zdarzeń: `beforeinput` przepuszcza tylko wpisywanie, kasowanie i kompozycję,
 //   a element, który przeglądarka mimo to wstawi (np. `<br>` w wyczyszczonym polu), jest spłaszczany do tekstu.
 // - Niekontrolowany w trakcie pisania: React rysuje pusty `span`, a tekst wpisuje efekt tylko wtedy, gdy wartość
-//   w dokumencie różni się od tekstu pola (cofnij/ponów, zmiana z CV form) – kursor stoi wtedy na końcu zmienionego
+//   w dokumencie różni się od tekstu pola (cofnij/ponów, zmiana z Inspektora) – kursor stoi wtedy na końcu zmienionego
 //   zakresu. Własne pisanie nigdy nie przepisuje pola, więc kursor nie skacze.
 // - `beforeinput`: nowa linia tylko w polach, w których szablon ją pokazuje (`white-space: pre-line`/`pre-wrap`),
 //   gdzie indziej Enter przechodzi do następnego pola; cofnij/ponów – historia edytora (natywne cofanie pola nigdy nie
@@ -192,7 +192,7 @@ function LiveField({ field, text }: Omit<PageFieldProps, 'measuring'>) {
       const selection = readSelection(span)
       if (selection) active.setSelection(selection)
     }
-    // Nowa wartość pola do dokumentu, z kluczem łączenia kroków cofania pola (te same kroki co w CV form).
+    // Nowa wartość pola do dokumentu, z kluczem łączenia kroków cofania pola (`pageFields.ts`).
     const commit = () => {
       flatten(span)
       const value = fieldValue(span.textContent ?? '')
@@ -273,7 +273,7 @@ function LiveField({ field, text }: Omit<PageFieldProps, 'measuring'>) {
       rememberSelection()
       if (event.isComposing || event.keyCode === 229) return
       const key = latest.current.key
-      // ⌥⇧↑/↓ – ten sam skrót co w CV form i na uchwycie (editor/moveShortcut.ts).
+      // ⌥⇧↑/↓ – ten sam skrót co na uchwycie (editor/moveShortcut.ts).
       const move =
         event.altKey && event.shiftKey && !event.metaKey && !event.ctrlKey
           ? event.key === 'ArrowUp'

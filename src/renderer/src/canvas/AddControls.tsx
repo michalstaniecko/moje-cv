@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FocusEvent, type PointerEvent, type R
 import type { CvDocument, Section } from '../domain/schema'
 import type { CvEditor } from '../editor/cvEditor'
 import { addContact, addEducationItem, addExperienceItem, addListItem, updateConsent } from '../editor/documentEdits'
-import { sectionName } from '../editor/fields/SectionTitleField'
+import { sectionName } from '../editor/fields/entryNames'
 import { useDictionary } from '../i18n'
 import { addToCvItems, isEmptyCv, sectionPills, type AddToCvItem, type SectionPill } from './addOnPage'
 import type { EditTarget } from './editTargets'

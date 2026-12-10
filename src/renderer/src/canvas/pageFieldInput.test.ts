@@ -24,7 +24,7 @@ describe('replaceSelection', () => {
 })
 
 describe('caretAfterChange', () => {
-  it('puts the caret at the end of the changed range (undo and redo, a change from the CV form)', () => {
+  it('puts the caret at the end of the changed range (undo and redo, a change from the Inspector)', () => {
     // Cofnięte dopisanie na końcu – kursor na końcu.
     expect(caretAfterChange('Jane Example Jr', 'Jane Example')).toBe(12)
     // Ponowione dopisanie – za dopisanym tekstem.

@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
 import { useStore } from 'zustand'
 import type { MenuCommand } from '../../shared/api'
-import { EditorSidebar, sidebarWidth } from './canvas/EditorSidebar'
 import { useEditSession, type EditorMode } from './canvas/useEditSession'
 import type { PaginateResult } from './domain/paginate'
 import { cvDisplayName, type Clause, type ClauseContent, type CvDocument } from './domain/schema'
 import { createCvEditor, type CvEditor } from './editor/cvEditor'
 import { updateName } from './editor/documentEdits'
-import { useEditorSidebar } from './editor/useEditorSidebar'
-import { useFormWidth } from './editor/useFormWidth'
 import { Inspector } from './inspector/Inspector'
 import { RemovalMessage, useRemovalUndo } from './editor/removalUndo'
 import { useDictionary } from './i18n'
@@ -39,9 +36,9 @@ type DocxExportState =
 const idleUnlessExporting = <State extends { status: string }>(state: State): State | { status: 'idle' } =>
   state.status === 'exporting' ? state : { status: 'idle' }
 
-// Otwarte CV: pasek boczny (CV form albo szyna – canvas/EditorSidebar.tsx), strony z warstwą edycji, Inspector po prawej
-// stronie stron (inspector/Inspector.tsx) i eksport do PDF. W Preview mode strony i Inspector – bez paska
-// bocznego i bez wyróżnień na kartkach; pasek narzędzi, cofanie i powiększenie działają w obu trybach.
+// Otwarte CV: strony z warstwą edycji (Page fields – jedyna droga edycji treści CV), Inspector po prawej stronie stron
+// (inspector/Inspector.tsx) i eksport do PDF. W Preview mode te same strony bez wyróżnień i kontrolek edycji;
+// pasek narzędzi, Inspector, cofanie i powiększenie działają w obu trybach.
 // `onBack` dostaje komendę menu Plik (Nowe CV, Dodaj przykładowe CV, Importuj…), gdy edytor wychodzi, żeby wykonała
 // ją biblioteka CV.
 export function CvScreen({
@@ -85,7 +82,7 @@ export function CvScreen({
     })
   }, [])
   const session = useEditSession(document, { onFocusLost: focusSafePlace, current: () => editor.store.getState().document })
-  // Przejście do Preview mode przenosi fokus na przełącznik (pole formularza z fokusem znika); przewinięcie i skala
+  // Przejście do Preview mode przenosi fokus na przełącznik (Page field z fokusem znika); przewinięcie i skala
   // stron zostają, bo panel stron jest ten sam w obu trybach.
   const previousMode = useRef(session.mode)
   useEffect(() => {
@@ -93,8 +90,6 @@ export function CvScreen({
     previousMode.current = session.mode
   }, [session.mode])
   usePreviewShortcut(session.togglePreview)
-  const formWidth = useFormWidth(panes)
-  const sidebar = useEditorSidebar()
 
   // Ponowiony albo kolejny zapis kończy pytanie o wyjście; przy następnym błędzie pasek wraca do zwykłego komunikatu.
   useEffect(() => {
@@ -260,26 +255,7 @@ export function CvScreen({
       {exportState.status === 'confirming' && (
         <ExportCutOffDialog onExport={() => void exportPdf({ confirmed: true })} onCancel={cancelExport} />
       )}
-      <div
-        ref={panes}
-        className={session.mode === 'preview' ? 'editor-panes editor-panes--preview' : 'editor-panes'}
-        style={
-          {
-            '--form-width': `${formWidth.width}px`,
-            '--sidebar-width': session.mode === 'edit' ? `${sidebarWidth(sidebar.sidebar, formWidth.width)}px` : '0px'
-          } as CSSProperties
-        }
-      >
-        {session.mode === 'edit' && (
-          <EditorSidebar
-            control={sidebar}
-            editor={editor}
-            formWidth={formWidth}
-            clauses={clauses}
-            onSaveClause={saveClause}
-            onRemove={removal.remove}
-          />
-        )}
+      <div ref={panes} className={session.mode === 'preview' ? 'editor-panes editor-panes--preview' : 'editor-panes'}>
         {/* Ten sam element w obu trybach (pozycja w drzewie stała), więc przewinięcie i skala zostają. */}
         <PreviewPane
           document={document}
@@ -305,7 +281,7 @@ export function CvScreen({
           onRemove={removal.remove}
           library={{ clauses, onSaveClause: saveClause }}
         />
-        {/* „Usunięto. Cofnij” ze stron i z CV form – w lewym dolnym rogu panelu stron. */}
+        {/* „Usunięto. Cofnij” ze stron i z Inspektora – w lewym dolnym rogu panelu stron. */}
         <RemovalMessage removal={removal.removal} onUndo={removal.undo} onExpire={removal.dismiss} />
       </div>
     </div>

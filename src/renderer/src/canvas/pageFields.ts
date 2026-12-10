@@ -28,9 +28,8 @@ import {
   updateSection,
   type Change
 } from '../editor/documentEdits'
-import { educationName, entryName } from '../editor/fields/entryNames'
+import { educationName, entryName, sectionName } from '../editor/fields/entryNames'
 import { dictionaryFor } from '../../../shared/i18n/languages'
-import { sectionName } from '../editor/fields/SectionTitleField'
 import type { MoveOffset } from '../editor/moveShortcut'
 import type { EditableField, SlotName } from '../template/editable'
 import { templates } from '../template/templates'
@@ -41,7 +40,7 @@ import type { TextSelection } from './pageFieldInput'
 // Mapa Page fields (docs/specs/wysiwyg-editing.md, W4, W9, W11, W19): które pole CV rysuje slot szablonu, jak się
 // nazywa, co pokazuje puste, jak jego nowa wartość zmienia dokument i co z nim robią Enter, Backspace, Delete, wklejenie
 // wielu linii i ⌥⇧↑/↓. Czyste funkcje – bez DOM.
-// Klucz pola = klucz łączenia kroków cofania pola CV form (te same kroki cofania na stronie i w formularzu)
+// Klucz pola = klucz łączenia kroków cofania pola (wpisywanie w jedno pole to jeden krok cofania)
 // = `data-field-key` na stronie: `header:fullName`, `header:summary`, `section:<sekcja>:title`,
 // `experience:<wpis>:role|company|location`, `experience:<wpis>:bullet:<punkt>`, `education:<wpis>:level|field|institution`,
 // `list:<element>:text`, `contact:<kontakt>:label|value`, `consent:text`; żetony dat (W12):
@@ -333,7 +332,7 @@ function describe(ref: FieldRef, t: Dictionary['editor']): Pick<EditableField, '
 export const pageFieldByKey = (key: string, document: CvDocument, t: Dictionary['editor']): EditableField | null =>
   field(refOf(key, document), document, t)
 
-// Krótka nazwa daty wpisu (etykieta pola w Field popover daty, jak w CV form) albo null – to nie żeton daty.
+// Krótka nazwa daty wpisu (etykieta pola w Field popover daty) albo null – to nie żeton daty.
 export function dateName(key: string, t: Dictionary['editor']): string | null {
   const date = /^(experience|education):.+:(start|end)$/.exec(key)
   if (!date) return null

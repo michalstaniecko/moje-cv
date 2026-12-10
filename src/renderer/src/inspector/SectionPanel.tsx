@@ -2,14 +2,14 @@ import { useId, useRef } from 'react'
 import { sectionEmpty } from '../canvas/addOnPage'
 import type { Section } from '../domain/schema'
 import { moveSection, showSectionAndAddItem, updateSection } from '../editor/documentEdits'
-import { sectionName } from '../editor/fields/SectionTitleField'
+import { sectionName } from '../editor/fields/entryNames'
 import { useDictionary } from '../i18n'
 import type { PanelProps } from './ElementPanel'
 import { InspectorSwitch } from './InspectorSwitch'
 import { focusOnPage } from './openOnPage'
 import { SectionItems, sectionItemTarget } from './SectionItems'
 
-// Ten sam klucz łączenia kroków cofania co tytuł sekcji na stronie i w CV form: wpisanie nazwy to jeden krok.
+// Ten sam klucz łączenia kroków cofania co tytuł sekcji na stronie: wpisanie nazwy to jeden krok.
 const titleMergeKey = (section: Section) => `section:${section.id}:title`
 
 // Panel sekcji Inspektora (#139): nazwa (tytuł sekcji – jedyna treść CV edytowana w Inspektorze), „Pokaż na CV”

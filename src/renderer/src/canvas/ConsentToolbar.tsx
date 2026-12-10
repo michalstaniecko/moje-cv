@@ -2,12 +2,12 @@ import { useEffect, useRef } from 'react'
 import { clauseName, type Clause, type ClauseContent, type CvDocument } from '../domain/schema'
 import type { CvEditor } from '../editor/cvEditor'
 import { applyClause, updateConsent } from '../editor/documentEdits'
-import { SaveAsNewClause } from '../editor/fields/ConsentFields'
+import { SaveAsNewClause } from '../editor/fields/SaveAsNewClause'
 import { useDictionary } from '../i18n'
 import { FIELD_POPOVER_CONTROLS, FieldPopover, focusAfter } from './FieldPopover'
 import { pageFieldElement, useActiveFragment, type ActiveFieldStore } from './useActiveField'
 
-// Biblioteka klauzul zgody (jak w CV form): wybór, przywrócenie i zapis tekstu z CV jako nowej klauzuli.
+// Biblioteka klauzul zgody: wybór, przywrócenie i zapis tekstu z CV jako nowej klauzuli.
 export type ClauseLibrary = { clauses: Clause[]; onSaveClause: (content: ClauseContent) => Promise<Clause> }
 
 const CONSENT_KEY = 'consent:text'

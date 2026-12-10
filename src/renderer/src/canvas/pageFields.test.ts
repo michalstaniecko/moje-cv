@@ -131,7 +131,7 @@ describe('pageFieldOf', () => {
     expect(pageFieldOf(entry(revealed), 'bullet', withEmptyFirst, t, revealed)!.key).toBe('experience:e1:bullet:empty')
   })
 
-  it('gives the label and the value of every contact on the page, named like the CV form, without spellchecking', () => {
+  it('gives the label and the value of every contact on the page, named by their number, without spellchecking', () => {
     const fields = fieldsOf(sample, 'classic', ['contactLabel', 'contactValue'])
     expect(fields.filter((field) => field.key.startsWith('contact:c1:'))).toEqual([
       { block: 'header', slot: 'contactLabel', key: 'contact:c1:label', fragment: 'contacts', label: 'Contact label 1', placeholder: 'Label', spellcheck: false, value: 'Phone' },
@@ -166,21 +166,9 @@ describe('pageFieldOf', () => {
 })
 
 describe('field keys', () => {
-  it('are the undo merge keys of the same fields in the CV form', () => {
-    const source = (file: string) => readFileSync(join(__dirname, '../editor/fields', file), 'utf8')
-    expect(source('FullNameField.tsx')).toContain(`'header:fullName'`)
-    expect(source('SummaryField.tsx')).toContain(`'header:summary'`)
-    expect(source('SectionTitleField.tsx')).toContain('`section:${section.id}:title`')
-    expect(source('ExperienceItemFields.tsx')).toContain('`experience:${item.id}:${field}`')
-    expect(source('ExperienceItemFields.tsx')).toContain('mergeKey(`bullet:${bullet.id}`)')
-    expect(source('EducationItemFields.tsx')).toContain('`education:${item.id}:${field}`')
-    // Daty: `patchItem({ start }, 'start')` – ten sam klucz co żeton daty (`…:start|end`).
-    expect(source('ExperienceItemFields.tsx')).toContain("patchItem({ start }, 'start')")
-    expect(source('EducationItemFields.tsx')).toContain("patchItem({ end }, 'end')")
-    expect(source('ListItemsFields.tsx')).toContain('`list:${item.id}:text`')
-    expect(source('ContactsFields.tsx')).toContain('`contact:${contact.id}:label`')
-    expect(source('ContactsFields.tsx')).toContain('`contact:${contact.id}:value`')
-    expect(source('ConsentFields.tsx')).toContain(`'consent:text'`)
+  it('are also the undo merge key of the section name in the Inspector', () => {
+    const source = readFileSync(join(__dirname, '../inspector/SectionPanel.tsx'), 'utf8')
+    expect(source).toContain('`section:${section.id}:title`')
   })
 
   it('map to the part of the CV and back', () => {
@@ -257,7 +245,7 @@ describe('date tokens', () => {
     expect(entryDates('experience:e1:role', sample)).toBeNull()
   })
 
-  it('have the short names of the CV form', () => {
+  it('have short names', () => {
     expect(['experience:e1:start', 'experience:e1:end', 'education:ed1:start', 'education:ed1:end'].map((key) => dateName(key, t))).toEqual([
       'From',
       'To',
