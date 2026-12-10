@@ -295,7 +295,7 @@ export const it: Dictionary = {
       moveDown: 'Sposta giù',
       moveItemUp: (item) => `Sposta ${item} su`,
       moveItemDown: (item) => `Sposta ${item} giù`,
-      remove: 'Rimuovi',
+      removeItem: (item) => `Rimuovi ${item}`,
       section: (name) => `la sezione «${name}»`,
       position: (name) => `la posizione «${name}»`,
       education: (name) => `la voce «${name}»`,

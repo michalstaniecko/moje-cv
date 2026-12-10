@@ -341,7 +341,8 @@ export const en = {
       // Menu pola punktu, elementu listy i kontaktu na stronie; `item` to nazwa z `bullet`, `listItem`, `contact`.
       moveItemUp: (item: string) => `Move ${item} up`,
       moveItemDown: (item: string) => `Move ${item} down`,
-      remove: 'Remove',
+      // Menu pola punktu i elementu listy: usuwa go (z „Removed. Undo”).
+      removeItem: (item: string) => `Remove ${item}`,
       // Element w komunikatach (biernik: „Moved <item> to …”).
       section: (name: string) => `section “${name}”`,
       position: (name: string) => `position “${name}”`,

@@ -2349,11 +2349,12 @@ test('a right-click or Shift+F10 in a bullet, a list item or a contact opens its
   await window.keyboard.press('Meta+z')
   await expect(bullets).toHaveText(before)
 
-  // Element listy: ostatni ma wyłączone „Move … down”; lista nie ma uchwytu, więc w menu są tylko przeniesienia.
+  // Element listy: ostatni ma wyłączone „Move … down”; lista nie ma uchwytu, więc w menu są tylko przeniesienia i „Remove …”.
   await clickAtCharacter(itemField(2), 2)
   await window.keyboard.press('Shift+F10')
   const item = fieldMenu('item 2')
-  await expect(item.getByRole('menuitem')).toHaveCount(2)
+  await expect(item.getByRole('menuitem')).toHaveCount(3)
+  await expect(item.getByRole('menuitem').last()).toHaveAccessibleName('Remove item 2')
   await expect(item.getByRole('menuitem', { name: 'Move item 2 down', exact: true })).toBeDisabled()
   await window.keyboard.press('Enter')
   await expect(itemField(1)).toHaveText('German – B2')
@@ -2387,6 +2388,68 @@ test('a right-click or Shift+F10 in a bullet, a list item or a contact opens its
   await expect(labelField(2)).toHaveText('LinkedIn')
   await expect.poll(async () => (await caret())?.key).toMatch(/^contact:c3:/)
   await expect(announcement()).toHaveText('Moved contact 3 to position 2 of 4.')
+})
+
+test('“Remove bullet …” and “Remove item …” in the field menu remove a non-empty element with “Removed.” and Undo; the caret goes to the next element or else the previous one, Undo puts it back in the element; each removal is one undo step', async () => {
+  await openFirstCv()
+  const removed = window.getByRole('status').filter({ hasText: 'Removed.' })
+  const bullets = window.locator('.preview .cv-pages [data-field-key^="experience:e1:bullet:"]')
+  const before = await bullets.allTextContents()
+  const without = (index: number) => before.filter((_, at) => at !== index)
+
+  // Prawy przycisk w środkowym punkcie: „Remove bullet 2” po przeniesieniach, przed menu uchwytu wpisu.
+  await bulletField(2).click({ button: 'right' })
+  const menu = fieldMenu('bullet 2')
+  await expect(menu.getByRole('menuitem').nth(2)).toHaveAccessibleName('Remove bullet 2')
+  await menu.getByRole('menuitem', { name: 'Remove bullet 2', exact: true }).click()
+  await expect(menu).toHaveCount(0)
+  await expect(bullets).toHaveText(without(1))
+  await expect.poll(async () => (await savedPositions())[0]!.bullets.map((bullet) => bullet.text)).toEqual(without(1))
+  await expect(removed).toBeVisible()
+  await expect(removed.getByRole('button', { name: 'Undo' })).not.toBeFocused()
+  // Kursor na początku następnego punktu.
+  await expect.poll(caret).toEqual({ key: 'experience:e1:bullet:e1-b3', offset: 0, collapsed: true })
+
+  // „Undo” przywraca punkt z kursorem na jego końcu; komunikat znika.
+  await removed.getByRole('button', { name: 'Undo' }).click()
+  await expect(bullets).toHaveText(before)
+  await expect.poll(caret).toEqual({ key: 'experience:e1:bullet:e1-b2', offset: before[1]!.length, collapsed: true })
+  await expect(removed).toHaveCount(0)
+  // Jeden krok: ponowienie usuwa punkt, cofnięcie przywraca.
+  await window.keyboard.press('Meta+Shift+z')
+  await expect(bullets).toHaveText(without(1))
+  await window.keyboard.press('Meta+z')
+  await expect(bullets).toHaveText(before)
+
+  // Ostatni punkt z klawiatury (Shift+F10): kursor na końcu poprzedniego.
+  await clickAtCharacter(bulletField(8), 2)
+  await window.keyboard.press('Shift+F10')
+  await fieldMenu('bullet 8').getByRole('menuitem', { name: 'Remove bullet 8', exact: true }).click()
+  await expect(bullets).toHaveText(without(7))
+  await expect(removed).toBeVisible()
+  await expect.poll(caret).toEqual({ key: 'experience:e1:bullet:e1-b7', offset: before[6]!.length, collapsed: true })
+  await window.keyboard.press('Meta+z')
+  await expect(bullets).toHaveText(before)
+  await expect(removed).toHaveCount(0)
+
+  // Element listy: kursor w następnym; po ostatnim elemencie sekcja znika ze stron, a fokus nie ginie.
+  await itemField(1).click({ button: 'right' })
+  await fieldMenu('item 1').getByRole('menuitem', { name: 'Remove item 1', exact: true }).click()
+  await expect(itemField(1)).toHaveText('German – B2')
+  await expect.poll(() => savedListItems('languages')).toEqual(['German – B2'])
+  await expect(removed).toBeVisible()
+  await expect.poll(caret).toEqual({ key: 'list:l2:text', offset: 0, collapsed: true })
+  await window.keyboard.press('Shift+F10')
+  await fieldMenu('item 1').getByRole('menuitem', { name: 'Remove item 1', exact: true }).click()
+  await expect(itemField(1)).toHaveCount(0)
+  await expect.poll(() => savedListItems('languages')).toEqual([])
+  await expect.poll(() => window.evaluate('document.activeElement !== document.body')).toBe(true)
+  await removed.getByRole('button', { name: 'Undo' }).click()
+  await expect(itemField(1)).toHaveText('German – B2')
+  await expect.poll(caret).toEqual({ key: 'list:l2:text', offset: 'German – B2'.length, collapsed: true })
+  await window.keyboard.press('Meta+z')
+  await expect(itemField(1)).toHaveText('English – native')
+  await expect(itemField(2)).toHaveText('German – B2')
 })
 
 // ---------- Dodawanie na stronach: pigułki „+”, pasek „Add to CV”, puste CV ----------

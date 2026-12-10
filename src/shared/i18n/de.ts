@@ -298,7 +298,7 @@ export const de: Dictionary = {
       moveDown: 'Nach unten verschieben',
       moveItemUp: (item) => `${item} nach oben verschieben`,
       moveItemDown: (item) => `${item} nach unten verschieben`,
-      remove: 'Entfernen',
+      removeItem: (item) => `${item} entfernen`,
       section: (name) => `Abschnitt „${name}“`,
       position: (name) => `Position „${name}“`,
       education: (name) => `Eintrag „${name}“`,

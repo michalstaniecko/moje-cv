@@ -59,7 +59,9 @@ export function EditLayer({
     editor,
     session,
     handleActions: (fragment) => blockMenu.handles.find((handle) => handle.fragment.key === fragment)?.menu.actions ?? [],
-    onClosed: blockMenu.onClosed
+    onClosed: blockMenu.onClosed,
+    onRemove,
+    onFocusLost
   })
   const compact = scale < CONTROLS_MIN_SCALE
   const photo = usePhotoEditing({ editor, photo: document.header.photo, onRemove, onFocusLost })

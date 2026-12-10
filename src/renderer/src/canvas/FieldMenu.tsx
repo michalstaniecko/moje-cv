@@ -1,11 +1,12 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { CvEditor } from '../editor/cvEditor'
 import { moveShortcutHint, type MoveOffset } from '../editor/moveShortcut'
+import type { RemoveWithUndo } from '../editor/removalUndo'
 import { Menu, type RowMenuAction } from '../editor/RowMenu'
 import { useDictionary } from '../i18n'
 import type { Box } from './anchoredPosition'
 import { fragmentHandle, joinedTarget } from './PageField'
-import { fieldMoves, moveField } from './pageFields'
+import { fieldMoves, moveField, removeField } from './pageFields'
 import type { TextSelection } from './pageFieldInput'
 import { offsetOf, pageFieldElement, readSelection } from './useActiveField'
 import type { EditSession } from './useEditSession'
@@ -17,6 +18,10 @@ import type { EditSession } from './useEditSession'
 // - Przeniesienie robi to samo co ⌥⇧↑/↓ w polu (`moveField`): jeden krok cofania, ten sam komunikat dla czytnika ekranu,
 //   kursor zostaje w polu w tym samym miejscu (także gdy pole przechodzi na inną stronę). Na krańcu listy pozycja jest
 //   wyłączona.
+// - „Remove bullet N” / „Remove item N” (ADR-0011, tylko punkt i element listy; kontakt usuwa pozycja menu uchwytu
+//   kontaktów): jeden krok cofania z „Usunięto. Cofnij” (`onRemove`), kursor na początku następnego elementu, bez niego –
+//   na końcu poprzedniego, a bez obu – na końcu nazwy stanowiska (`removeField`); po ostatnim elemencie listy (sekcja
+//   znika ze stron) – `onFocusLost`. „Cofnij” stawia kursor na końcu przywróconego elementu.
 // - Menu stoi przy kursorze myszy (prawy przycisk) albo pod polem (z klawiatury); Escape wraca do pola.
 // - Prawy przycisk w innych polach (i żetonach dat) otwiera menu uchwytu fragmentu – jak Shift+F10 w nich (PageField.tsx);
 //   gdzie uchwytu nie ma (np. imię i nazwisko, skala stron poniżej 50%), zostaje zachowanie przeglądarki. Aplikacja nie
@@ -28,13 +33,17 @@ export function useFieldMenu({
   editor,
   session,
   handleActions,
-  onClosed
+  onClosed,
+  onRemove,
+  onFocusLost
 }: {
   panel: RefObject<HTMLElement | null>
   editor: CvEditor
   session: EditSession
   handleActions: (fragment: string) => RowMenuAction[]
   onClosed: () => void
+  onRemove: RemoveWithUndo
+  onFocusLost: () => void
 }) {
   const t = useDictionary().editor
   // Otwarte menu: pole (klucz i fragment), zaznaczenie w nim przy otwarciu i miejsce menu względem pola (`point` –
@@ -119,10 +128,23 @@ export function useFieldMenu({
     editor.edit(moved.change)
     session.announcer.announce(moved.announce(t))
   }
+  const removal = removeField(open.key, document())
+  const remove = () => {
+    const latest = removeField(open.key, document())
+    if (!latest) return
+    const removed = { key: open.key, fragment: open.fragment }
+    if (latest.focus) {
+      const { caret, ...field } = latest.focus
+      session.activeField.expect(field, { start: caret, end: caret })
+    }
+    onRemove(latest.change, { restore: () => session.activeField.request(removed, window.document, 'end') })
+    if (!latest.focus) onFocusLost()
+  }
   const mac = navigator.platform.startsWith('Mac')
   const actions: RowMenuAction[] = [
     { label: moves.moveUp(t), disabled: !moves.up, shortcut: moveShortcutHint(-1, mac), run: () => move(-1) },
     { label: moves.moveDown(t), disabled: !moves.down, shortcut: moveShortcutHint(1, mac), run: () => move(1) },
+    ...(removal ? [{ label: removal.label(t), danger: true, run: remove }] : []),
     ...handleActions(open.fragment).map((action, index) => (index === 0 ? { ...action, separator: true } : action))
   ]
   const anchor = (): Box | null => {

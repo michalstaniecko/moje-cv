@@ -290,7 +290,7 @@ export const id: Dictionary = {
       moveDown: 'Pindahkan ke bawah',
       moveItemUp: (item) => `Pindahkan ${item} ke atas`,
       moveItemDown: (item) => `Pindahkan ${item} ke bawah`,
-      remove: 'Hapus',
+      removeItem: (item) => `Hapus ${item}`,
       section: (name) => `bagian “${name}”`,
       position: (name) => `posisi “${name}”`,
       education: (name) => `entri “${name}”`,

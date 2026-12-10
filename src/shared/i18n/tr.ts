@@ -290,7 +290,7 @@ export const tr: Dictionary = {
       moveDown: 'Aşağı taşı',
       moveItemUp: (item) => `Yukarı taşı: ${item}`,
       moveItemDown: (item) => `Aşağı taşı: ${item}`,
-      remove: 'Kaldır',
+      removeItem: (item) => `Kaldır: ${item}`,
       section: (name) => `“${name}” bölümü`,
       position: (name) => `“${name}” pozisyonu`,
       education: (name) => `“${name}” kaydı`,

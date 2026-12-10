@@ -298,7 +298,7 @@ export const cs: Dictionary = {
       moveDown: 'Posunout dolů',
       moveItemUp: (item) => `Posunout ${item} nahoru`,
       moveItemDown: (item) => `Posunout ${item} dolů`,
-      remove: 'Odstranit',
+      removeItem: (item) => `Odstranit ${item}`,
       section: (name) => `sekci „${name}“`,
       position: (name) => `pozici „${name}“`,
       education: (name) => `položku „${name}“`,

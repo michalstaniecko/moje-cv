@@ -295,7 +295,7 @@ export const fr: Dictionary = {
       moveDown: 'Descendre',
       moveItemUp: (item) => `Monter ${item}`,
       moveItemDown: (item) => `Descendre ${item}`,
-      remove: 'Retirer',
+      removeItem: (item) => `Retirer ${item}`,
       section: (name) => `la section « ${name} »`,
       position: (name) => `le poste « ${name} »`,
       education: (name) => `l’entrée « ${name} »`,

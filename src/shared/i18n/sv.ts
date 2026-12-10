@@ -296,7 +296,7 @@ export const sv: Dictionary = {
       moveDown: 'Flytta nedåt',
       moveItemUp: (item) => `Flytta ${item} uppåt`,
       moveItemDown: (item) => `Flytta ${item} nedåt`,
-      remove: 'Ta bort',
+      removeItem: (item) => `Ta bort ${item}`,
       section: (name) => `avsnittet ”${name}”`,
       position: (name) => `tjänsten ”${name}”`,
       education: (name) => `posten ”${name}”`,

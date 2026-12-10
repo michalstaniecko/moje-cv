@@ -298,7 +298,7 @@ export const uk: Dictionary = {
       moveDown: 'Перемістити вниз',
       moveItemUp: (item) => `Перемістити ${item} вгору`,
       moveItemDown: (item) => `Перемістити ${item} вниз`,
-      remove: 'Видалити',
+      removeItem: (item) => `Видалити ${item}`,
       section: (name) => `розділ «${name}»`,
       position: (name) => `посаду «${name}»`,
       education: (name) => `запис «${name}»`,

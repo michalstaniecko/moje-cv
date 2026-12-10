@@ -290,7 +290,7 @@ export const vi: Dictionary = {
       moveDown: 'Chuyển xuống',
       moveItemUp: (item) => `Chuyển ${item} lên`,
       moveItemDown: (item) => `Chuyển ${item} xuống`,
-      remove: 'Xóa',
+      removeItem: (item) => `Xóa ${item}`,
       section: (name) => `mục “${name}”`,
       position: (name) => `vị trí “${name}”`,
       education: (name) => `mục nhập “${name}”`,

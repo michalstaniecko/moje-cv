@@ -296,7 +296,7 @@ export const ro: Dictionary = {
       moveDown: 'Mută în jos',
       moveItemUp: (item) => `Mută ${item} în sus`,
       moveItemDown: (item) => `Mută ${item} în jos`,
-      remove: 'Elimină',
+      removeItem: (item) => `Elimină ${item}`,
       section: (name) => `secțiunea „${name}”`,
       position: (name) => `postul „${name}”`,
       education: (name) => `intrarea „${name}”`,

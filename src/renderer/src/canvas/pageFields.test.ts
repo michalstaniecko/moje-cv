@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { en } from '../../../shared/i18n/en'
 import { generateBlocks } from '../domain/blocks'
 import { sampleCvs } from '../domain/sampleCv'
-import type { CvDocument } from '../domain/schema'
+import type { CvDocument, Section } from '../domain/schema'
 import type { SlotName } from '../template/editable'
 import { templates } from '../template/templates'
 import {
@@ -25,6 +25,7 @@ import {
   pageFieldOf,
   pageFieldTarget,
   pasteLines,
+  removeField,
   splitField
 } from './pageFields'
 
@@ -478,3 +479,47 @@ describe('the field menu of a bullet, a list item or a contact', () => {
     expect(fieldMoves('section:education:title', sample)).toBeNull()
   })
 })
+
+describe('removing a bullet or a list item from its field menu', () => {
+  // ADR-0011: „Remove bullet N” / „Remove item N” usuwa niepusty element jednym krokiem cofania.
+  it('names the element by its number and removes it, whatever its text', () => {
+    const bullet = removeField('experience:e1:bullet:e1-b2', sample)!
+    expect(bullet.label(t)).toBe('Remove bullet 2')
+    expect(bulletTexts(bullet.change(sample), 'e1')).toEqual(bulletTexts(sample, 'e1').filter((_, index) => index !== 1))
+    const item = removeField('list:l1:text', sample)!
+    expect(item.label(t)).toBe('Remove item 1')
+    expect(listTexts(item.change(sample), 'languages')).toEqual(['German – B2'])
+  })
+
+  it('puts the caret at the start of the next element, else at the end of the previous one', () => {
+    expect(removeField('experience:e1:bullet:e1-b2', sample)!.focus).toEqual({ key: 'experience:e1:bullet:e1-b3', fragment: 'item:e1', caret: 0 })
+    expect(removeField('list:l1:text', sample)!.focus).toEqual({ key: 'list:l2:text', fragment: 'list:languages', caret: 0 })
+    expect(removeField('list:l2:text', sample)!.focus).toEqual({ key: 'list:l1:text', fragment: 'list:languages', caret: 'English – native'.length })
+  })
+
+  it('puts the caret in the position of its last bullet, and gives up after the last item of a list section, which leaves the pages', () => {
+    const onlyBullets = bulletTexts(sample, 'e1')
+      .slice(1)
+      .reduce((document) => removeField(`experience:e1:bullet:${firstBulletId(document)}`, document)!.change(document), sample)
+    expect(bulletTexts(onlyBullets, 'e1')).toHaveLength(1)
+    const role = (sectionOf(sample, 'experience') as Extract<Section, { type: 'experience' }>).items[0]!.role
+    expect(removeField(`experience:e1:bullet:${firstBulletId(onlyBullets)}`, onlyBullets)!.focus).toEqual({
+      key: 'experience:e1:role',
+      fragment: 'item:e1',
+      caret: role.length
+    })
+    const oneItem = removeField('list:l2:text', sample)!.change(sample)
+    expect(removeField('list:l1:text', oneItem)!.focus).toBeNull()
+  })
+
+  it('is not there for contacts and other fields', () => {
+    expect(removeField('contact:c2:value', sample)).toBeNull()
+    expect(removeField('experience:e1:role', sample)).toBeNull()
+    expect(removeField('header:summary', sample)).toBeNull()
+  })
+})
+
+const firstBulletId = (document: CvDocument) => {
+  const section = sectionOf(document, 'experience')
+  return section.type === 'experience' ? section.items[0]!.bullets[0]!.id : ''
+}

@@ -658,6 +658,36 @@ export function fieldMoves(key: string, document: CvDocument): FieldMoves | null
   }
 }
 
+// „Remove bullet N” / „Remove item N” w menu pola punktu albo elementu listy (ADR-0011: usunięcie niepustego elementu
+// jednym kliknięciem, jak dawniej w CV form) – nazwa pozycji, zmiana (jeden krok cofania) i gdzie potem stoi kursor:
+// na początku następnego elementu, bez niego – na końcu poprzedniego, a bez obu – na końcu nazwy stanowiska punktu.
+// `focus` null – kursor nie ma dokąd pójść (ostatni element listy: sekcja bez elementów znika ze stron).
+// Inne pola (także kontakt – ten usuwa „Remove contact: …” z menu uchwytu kontaktów) – null.
+export type FieldRemoval = { label: Announce; change: Change<CvDocument>; focus: (FieldFocus & { fragment: string }) | null }
+
+export function removeField(key: string, document: CvDocument): FieldRemoval | null {
+  const ref = listRef(key, document)
+  if (!ref) return null
+  const items = listItems(ref)
+  const current = items[ref.index]!
+  const number = ref.index + 1
+  const change = ref.kind === 'bullet' ? removeBullet(ref.sectionId, ref.item.id, current.id) : removeListItem(ref.section.id, current.id)
+  const fragment = ref.kind === 'bullet' ? `item:${ref.item.id}` : `list:${ref.section.id}`
+  const [next, previous] = [items[ref.index + 1], items[ref.index - 1]]
+  const focus = next
+    ? { key: listKey(ref, next.id), fragment, caret: 0 }
+    : previous
+      ? { key: listKey(ref, previous.id), fragment, caret: previous.text.length }
+      : ref.kind === 'bullet'
+        ? { key: experienceKey(ref.item.id, 'role'), fragment, caret: ref.item.role.length }
+        : null
+  return {
+    label: (t) => t.order.removeItem(ref.kind === 'bullet' ? t.order.bullet(number) : t.order.listItem(number)),
+    change,
+    focus
+  }
+}
+
 // ⌥⇧↑/↓ w polu: punkt, element listy i kontakt (z etykiety albo wartości) – o jedną pozycję w swojej liście; pole albo żeton daty wpisu – cały wpis wśród wpisów sekcji na
 // stronach (jak „Przenieś wyżej/niżej” w menu uchwytu). Na krańcu albo w innym polu – null. Kursor zostaje w polu.
 // Komunikat – ten sam co po przeniesieniu z menu wiersza („Moved bullet 2 to position 1 of 4.”).
