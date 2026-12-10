@@ -2103,6 +2103,10 @@ test('the handle of a section title shows on hover and moves the section from it
   await window.keyboard.press('Alt+Shift+ArrowDown')
   await expect.poll(sectionTitles).toEqual(['Work experience', 'Skills', 'Languages', 'Education'])
   await expect(education).toBeFocused()
+  // Uchwyt stoi już na stronie tytułu sekcji (po nowym pomiarze stron) – inaczej Enter mógłby otworzyć menu w starym
+  // węźle uchwytu, który zaraz znika.
+  await expect.poll(async () => handleBox('section “Education”').getAttribute('data-page')).toBe(String(await pageIndexOf(titleField('Education'))))
+  await expect(education).toBeFocused()
   // Na końcu nic się nie dzieje, a „Move down” w menu jest wyłączone.
   await window.keyboard.press('Alt+Shift+ArrowDown')
   await window.keyboard.press('Enter')
