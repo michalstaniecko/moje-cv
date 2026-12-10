@@ -173,18 +173,13 @@ for (const language of interfaceLanguageCodes) {
     expect(await controlsThatDoNotFit('.toolbar, .sponsor-bar')).toEqual([])
     await window.getByRole('button', { name: t.common.back }).click()
 
-    // Edytor: Sample CV w swoim CV language i foncie, licznik stron, paski i przyciski formularza się mieszczą.
+    // Edytor: Sample CV w swoim CV language i foncie, licznik stron, paski i Inspector się mieszczą.
     await library.getByRole('button', { name: t.library.open }).click()
     const preview = window.locator('.preview')
     await expect(preview.locator('.cv-page .cv-name')).toHaveText(sample.header.fullName)
     await expect(preview.locator('.cv')).toHaveAttribute('lang', language)
-    // Domyślny pasek boczny – szyna (CV form zwinięty) – się mieści.
-    const panes = window.locator('.editor-panes')
-    await expect(window.locator('.editor-rail')).toBeVisible()
-    expect(await controlsThatDoNotFit('.editor-rail')).toEqual([])
     // Inspector (panel „Dokument”): CV language tego CV; nagłówki grup się mieszczą, a panel nie przewija się w poziomie,
-    // także w oknie o rozmiarze minimalnym – razem z paskiem podglądu stron i paskiem „Add to CV” między szyną
-    // a Inspektorem.
+    // także w oknie o rozmiarze minimalnym – razem z paskiem podglądu stron i paskiem „Add to CV” obok Inspektora.
     const inspector = window.getByRole('complementary', { name: t.editor.inspector.label, exact: true })
     await expect(inspector.getByRole('heading', { name: t.editor.inspector.document, exact: true })).toBeVisible()
     await expect(inspector.getByRole('combobox', { name: t.editor.cvLanguage, exact: true })).toHaveValue(language)
@@ -203,25 +198,18 @@ for (const language of interfaceLanguageCodes) {
         .evaluateAll((elements) => elements.filter((element) => element.scrollWidth > element.clientWidth + 1).map((element) => element.textContent))
     expect(await cutOffInElements()).toEqual([])
     expect(await atMinimumWindowSize(cutOffInElements)).toEqual([])
-    // Dalej CV form.
-    await panes.getByRole('button', { name: t.editor.sidebar.form, exact: true }).click()
-    await expect(window.locator('.editor-form').getByLabel(t.editor.cvLanguage)).toHaveValue(language)
+    // Font tego CV – wybrana karta w grupie Styl Inspektora.
     await expect(
-      window.locator('label.form-field', { has: window.getByText(t.editor.font, { exact: true }) }).locator('select')
-    ).toHaveValue(
-      sourceSansLanguages.includes(language) ? 'source-sans-3' : 'lato'
-    )
+      inspector.getByRole('radiogroup', { name: t.editor.font, exact: true }).getByRole('radio', { checked: true })
+    ).toHaveValue(sourceSansLanguages.includes(language) ? 'source-sans-3' : 'lato')
     await expect(preview.locator('.cv-page .cv-date').first()).toHaveText(`03.2023 – ${t.cvText.present}`)
     await expect(window.locator('.preview-page-count')).toHaveText(plural(language, t.preview.pages, SAMPLE_CV_PAGES))
-    // Z paskiem „Add to CV” pod ostatnią stroną (Sample CV bez klauzuli zgody ma w nim „Klauzulę zgody”). W oknie
-    // minimalnym CV form (360 px) obok Inspektora zostawia stronom ok. 316 px, mniej niż minimum paska podglądu i paska
-    // „Add to CV”, a dłuższe pola formularza wystają – tymczasowo, do usunięcia CV form (#135). Strony i ich paski
-    // w oknie minimalnym sprawdza się wyżej, przy domyślnej szynie.
-    expect(await controlsThatDoNotFit('.toolbar, .preview-bar, .editor-form, .sidebar-footer, .add-to-cv, .sponsor-bar')).toEqual([])
-    expect(await controlsThatDoNotFitAtMinimumSize('.toolbar, .sidebar-footer, .sponsor-bar')).toEqual([])
+    // Z paskiem „Add to CV” pod ostatnią stroną (Sample CV bez klauzuli zgody ma w nim „Klauzulę zgody”).
+    expect(await controlsThatDoNotFit('.toolbar, .preview-bar, .add-to-cv, .sponsor-bar')).toEqual([])
+    expect(await controlsThatDoNotFitAtMinimumSize('.toolbar, .sponsor-bar')).toEqual([])
     // Pasek edytora ze statusem „Zmiany zapisane” (najdłuższy stan): przyciski i status się nie zawijają; przy minimalnym
     // oknie ucina się najwyżej nazwa CV, ale zostaje jej czytelny początek.
-    const fullName = window.locator('.editor-form').getByLabel(t.editor.fullName)
+    const fullName = preview.locator('.cv-pages').getByRole('textbox', { name: t.editor.fullName, exact: true })
     await fullName.fill(`${sample.header.fullName} `)
     await fullName.fill(sample.header.fullName)
     await expect(window.locator('.toolbar-status')).toHaveText(t.editor.saveStatus.saved)
