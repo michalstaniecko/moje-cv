@@ -13,6 +13,6 @@ The owner wants to remove the CV form from the editor's sidebar. We decided that
 
 ## Consequences
 
-- Removing the CV form needs about 190 e2e tests rewritten from the form to the pages and the Outline, and the clean-up of `editorSidebar: 'form'`, `formWidth`, `PaneSeparator` and the sidebar's Outline/Form toggle.
-- The linear accessible way to edit becomes the Outline plus the Page fields in document order; it is verified with VoiceOver before the form is removed.
+- Removing the CV form needs about 190 e2e tests rewritten from the form to the pages and the Outline, and the clean-up of `editorSidebar: 'form'`, `formWidth`, `PaneSeparator` and the sidebar's Outline/Form toggle. Done in #135 (owner's decision of 2026-12-10: removed permanently, before the experiment is merged to `main`), by then with the Inspector in place of the Outline (ADR-0012): the editor has no sidebar, and settings files that still carry `formWidth` or `editorSidebar` load with those fields ignored.
+- The linear accessible way to edit becomes the Outline plus the Page fields in document order (since ADR-0012: the Inspector plus the Page fields); the owner removed the form before the VoiceOver check, which remains a manual step on the release checklist.
 - Older app versions read a CV with a hidden photo as "from a newer version" (ADR-0002 rules for schema bumps).

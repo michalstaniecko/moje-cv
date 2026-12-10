@@ -37,7 +37,7 @@ A short, user-chosen label attached to a CV to organise the CV library (e.g. "fr
 _Avoid_: Label (as a separate concept), keyword, skill, category
 
 **CV design**:
-The settings for how the document of a single CV looks (accent colour, font, Template), set together with the CV language in the Inspector's "Document" panel, in both Edit mode and Preview mode (and, until it is removed, in a section of this name in the CV form). A property of each CV; changing it never touches the CV's content.
+The settings for how the document of a single CV looks (accent colour, font, Template), set together with the CV language in the Inspector's "Document" panel, in both Edit mode and Preview mode. A property of each CV; changing it never touches the CV's content.
 _Avoid_: Appearance (that is the app's light/dark look), look, style
 
 **Appearance**:
@@ -45,7 +45,7 @@ The light or dark look of the app's own interface (panels, forms, toolbars), cho
 _Avoid_: Theme, dark mode (as the name of the setting), skin, color scheme (as the name of the setting); for the settings of a single CV's document, say CV design
 
 **Edit mode**:
-The state of the CV editor in which the text on the CV pages is edited in place (Page fields), with Field popovers for values that are not text, editing controls around the content (handles with menus, "+" buttons, the "Add to CV" bar), the Inspector to the right of the pages and, until it is removed, the CV form to their left (collapsed to a rail by default). Everything works from the keyboard: Tab goes through the Page fields, Shift+F10 opens the menu of a field's handle and Escape leaves a field for the pages. Every opened CV starts in it. When no field is being edited its pages look and split exactly like the PDF; only the part of the CV holding the focus may show placeholders for its empty fields.
+The state of the CV editor in which the text on the CV pages is edited in place (Page fields), with Field popovers for values that are not text, editing controls around the content (handles with menus, "+" buttons, the "Add to CV" bar) and the Inspector to the right of the pages; there is no other editing surface (the CV form is retired). Everything works from the keyboard: Tab goes through the Page fields, Shift+F10 opens the menu of a field's handle and Escape leaves a field for the pages. Every opened CV starts in it. When no field is being edited its pages look and split exactly like the PDF; only the part of the CV holding the focus may show placeholders for its empty fields.
 _Avoid_: Design mode, edit view, inline mode
 
 **Preview mode**:
@@ -73,7 +73,7 @@ Retired (ADR-0012): the narrow side panel of the CV editor that listed the parts
 _Avoid_: Navigator, table of contents, sidebar (as the name of the panel)
 
 **CV form**:
-The complete form with every field of the CV, one under another, in the sidebar to the left of the editable pages – collapsed to a rail by default. To be removed once the pages, the toolbar and the Inspector – with its "CV elements" list, which took over the Outline's jobs – cover everything it does (ADR-0011, ADR-0012, #135).
+Retired (ADR-0011, ADR-0012, #135); the app no longer has one. The complete form with every field of the CV, one under another, once in a sidebar to the left of the pages (later collapsed to a rail). Its jobs belong to the Page fields with their Field popovers and handle menus, and to the Inspector; the editor has no sidebar, and the `formWidth` and `editorSidebar` app settings it used are ignored when an older settings file is read. Use the term only about that history.
 _Avoid_: Editor (that is the whole screen), sidebar
 
 **Sponsor bar**:

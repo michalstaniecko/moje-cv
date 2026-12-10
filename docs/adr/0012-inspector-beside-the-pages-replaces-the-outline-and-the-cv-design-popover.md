@@ -14,7 +14,7 @@ General CV options had no single place: CV design lived in the toolbar's "CV des
 
 ## Consequences
 
-- The Outline is gone (#138); the sidebar holds only the CV form, collapsed to its rail by default, and a saved `editorSidebar: 'outline'` reads as the rail. `editorSidebar`, the sidebar rail and the CV form stay until #135; while the CV form is shown its CV design section and the Inspector's Document panel show the same settings, so e2e locators for the form's controls are scoped to `.editor-form`.
+- The Outline is gone (#138), and with #135 the CV form, its sidebar rail and the `editorSidebar` and `formWidth` settings are gone too: the editor screen is the pages plus the Inspector in both modes, and older settings files load with those fields ignored.
 - E2E tests that used the popover are rewritten to the Inspector; golden pages pick the Template in the Inspector and must not change.
 - The Inspector is a UI root (`color-scheme: light dark`, `--ui-*` tokens, ADR-0004); Template thumbnails in it stay white paper.
-- A linear accessible path (Inspector → Page fields) and VoiceOver on the "CV elements" list must be checked by a human before the Outline and the CV form are gone.
+- A linear accessible path (Inspector → Page fields) and VoiceOver on the "CV elements" list must be checked by a human; the Outline and the CV form were removed before that check (#135), so it is a release-checklist step.
