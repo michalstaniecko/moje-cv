@@ -191,13 +191,6 @@ export const en = {
     mode: { label: 'Mode', edit: 'Edit', preview: 'Preview' },
     // Grupa przycisków Cofnij / Ponów w pasku narzędzi (nazwy przycisków jak w menu Edycja: `menu.undo`, `menu.redo`).
     history: 'Change history',
-    // Pasek boczny w Edit mode: CV form albo szyna (do #135).
-    sidebar: {
-      form: 'Form',
-      collapse: 'Collapse',
-      // Nazwa zwiniętego paska bocznego (szyny) dla czytnika ekranu.
-      label: 'Sidebar'
-    },
     // Edycja na stronach CV w Edit mode.
     canvas: {
       // Dodawanie na stronach: pasek pod ostatnią stroną, podpowiedź w pustym CV i pigułki „+ …” pod sekcjami.
@@ -231,11 +224,9 @@ export const en = {
     leaveUnsaved: 'Your changes weren’t saved. Leave anyway?',
     leaveAnyway: 'Leave anyway',
     stayInEditor: 'Stay in the editor',
-    resizePanes: 'Resize the form and the preview',
     renameCv: (name: string) => `Rename CV: ${name}`,
     removed: 'Removed.',
     undoRemoval: 'Undo',
-    cvDesign: 'CV design',
     accentColor: 'Accent color',
     font: 'Font',
     // CV language (zob. GLOSSARY.md): język stałego tekstu na dokumencie, np. „present”.
@@ -316,18 +307,13 @@ export const en = {
     from: 'From',
     to: 'To',
     currentlyWorkHere: 'I currently work here',
-    bullets: 'Bullet points',
     bullet: (number: number) => `Bullet ${number}`,
-    addBullet: 'Add bullet',
     newEducation: 'New education',
     addEducation: 'Add education',
     removeEducation: 'Remove education',
     level: 'Level',
-    levelPlaceholder: 'e.g. Master’s degree',
     field: 'Field of study',
-    fieldPlaceholder: 'e.g. Logistics',
     institution: 'School',
-    institutionPlaceholder: 'e.g. University of Economics',
     startOptional: 'From (optional)',
     graduation: 'Graduation date',
     endBeforeStart: 'The end date is earlier than the start date.',
@@ -374,12 +360,10 @@ export const en = {
     },
     consent: {
       title: 'Consent clause',
-      show: 'Show the clause at the bottom of the last page',
       fromLibrary: 'Clause from the library',
       deleted: 'Clause deleted from the library',
       choose: 'Choose a clause…',
       emptyLibrary: 'The library is empty',
-      text: 'Text in this CV',
       modified: 'The text differs from the library version.',
       restore: 'Restore from library',
       saveAsNew: 'Save as new clause',
@@ -395,7 +379,7 @@ export const en = {
       change: 'Change photo',
       choose: 'Choose photo',
       remove: 'Remove photo',
-      // Ukrywa zdjęcie, zachowując obraz (Outline pokazuje je z powrotem).
+      // Ukrywa zdjęcie, zachowując obraz (przełącznik „Show on CV” w Inspektorze pokazuje je z powrotem).
       hide: 'Hide photo',
       errors: {
         unsupported: 'Couldn’t load the photo – choose a JPEG, PNG or WebP file.',
