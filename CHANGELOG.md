@@ -23,6 +23,7 @@
 - First release in the Mac App Store, alongside the `.dmg` on GitHub Releases. Both versions are free and share the same CV library on your Mac.
 - The `.dmg` is signed with an Apple Developer ID certificate and notarized by Apple, so macOS opens CV Drawer without the "Open Anyway" procedure in System Settings.
 - CV Drawer runs in the macOS App Sandbox. CVs and settings are stored in the app's container (`~/Library/Containers/com.michalstaniecko.cvdrawer`), which the Mac App Store and `.dmg` versions share.
+- Closing the CV Drawer window (⌘W, the red button or File → Close Window) now quits the app on macOS too, as it is a single-window app. Changes to the open CV are saved first; if saving fails, CV Drawer asks whether to quit anyway. A PDF export still being prepared is cancelled.
 - Template thumbnails in the CV editor always show the Sample CV in the CV language, in the CV's accent colour and font, so they show how the Templates differ even for a new, empty CV.
 - In Preview mode parts too long for one page are no longer outlined on the pages; the preview bar warns about them, and "Show" switches to Edit mode, where they are outlined as before. "Removed. Undo" now appears in the bottom left corner of the pages, for the form and the pages alike.
 

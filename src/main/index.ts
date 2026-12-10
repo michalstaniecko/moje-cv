@@ -59,8 +59,13 @@ function createWindow(language: InterfaceLanguageState, windowState: WindowState
     showWindow(window)
   })
   windowState.track(window)
+  // CV Drawer jest aplikacją jednookienkową: zamknięcie okna kończy aplikację na każdym systemie, także na macOS,
+  // gdzie aplikacje zwykle działają dalej bez okna. Tak zaleca Apple dla aplikacji jednookienkowych (App Review,
+  // Guideline 4 – Design; #144). Zapis przed zamknięciem robi `guardUnsavedChanges`. Nie `window-all-closed`, bo ukryte
+  // okno wydruku PDF też jest oknem: eksport w toku jest anulowany, jak przy Cmd+Q.
   window.on('closed', () => {
     if (mainWindow === window) mainWindow = null
+    app.quit()
   })
   reloadAfterRendererCrash(window, language.dictionary)
   guardUnsavedChanges(window, language.dictionary)
@@ -117,21 +122,13 @@ app.whenReady().then(async () => {
   registerAppMenu(language, appearance, updates.checkForUpdates)
   registerAppInfo()
   const windowState = createWindowStateKeeper(settings)
-  const openWindow = async () => createWindow(language, windowState, await windowState.initial())
-  await openWindow()
+  createWindow(language, windowState, await windowState.initial())
 
-  app.on('activate', () => {
-    if (!mainWindow) void openWindow()
-  })
   // Ponowne uruchomienie (np. `open -n`, z terminala) pokazuje działające okno, przywrócone, jeśli było
-  // zminimalizowane; na macOS po zamknięciu okna otwiera nowe.
+  // zminimalizowane. Aplikacji bez okna nie ma: zamknięcie okna ją kończy.
   app.on('second-instance', () => {
-    if (!mainWindow) return void openWindow()
+    if (!mainWindow) return
     if (mainWindow.isMinimized()) mainWindow.restore()
     showWindow(mainWindow)
   })
-})
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
 })

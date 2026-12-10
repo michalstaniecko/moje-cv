@@ -56,10 +56,8 @@ export const id: Dictionary = {
     cvFilter: 'CV (JSON)',
     unsavedChanges: {
       message: 'Perubahan pada CV Anda belum disimpan.',
-      closeDetail: 'Jika Anda menutup jendela sekarang, perubahan terakhir Anda akan hilang.',
       quitDetail: (appName) =>
         `Jika Anda keluar dari ${appName} sekarang, perubahan terakhir Anda akan hilang.`,
-      closeAnyway: 'Tetap Tutup',
       quitAnyway: 'Tetap Keluar',
       backToEditor: 'Kembali ke Editor'
     }

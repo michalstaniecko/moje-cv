@@ -6,7 +6,7 @@ import { loadAppWindow } from './windows'
 // Lokalna obsługa awarii, bez telemetrii i ruchu sieciowego: logi idą tylko na konsolę procesu (po angielsku).
 
 // Awarie renderera okna aplikacji: do trzech w ciągu minuty okno przeładowuje się samo, czwarta pyta użytkownika,
-// zamiast przeładowywać w pętli. Wspólny licznik dla kolejnych okien aplikacji (po zamknięciu i „activate”).
+// zamiast przeładowywać w pętli.
 const rendererCrashes = createCrashGuard({ limit: 3, windowMs: 60_000 })
 
 // Tylko okno aplikacji – awarie ukrytych okien wydruku obsługuje eksport PDF.

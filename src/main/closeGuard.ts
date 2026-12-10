@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { app, dialog, ipcMain, type BrowserWindow, type WebContents } from 'electron'
+import { dialog, ipcMain, type BrowserWindow, type WebContents } from 'electron'
 import type { Dictionary } from '../shared/i18n/en'
 import { requireBoolean, requireString } from './ipcArgs'
 import { isEditorActive } from './screens'
@@ -10,17 +10,10 @@ const FLUSH_TIMEOUT_MS = 10_000
 // Prośby o zapis czekające na odpowiedź renderera (według identyfikatora prośby).
 const flushRequests = new Map<string, { contents: WebContents; resolve: (saved: boolean) => void }>()
 
-// Zakończenie aplikacji w toku (Cmd+Q): po zapisie trzeba je ponowić, bo Electron anuluje Quit, gdy okno wstrzyma
-// zamknięcie. „Wróć do edytora” je zeruje.
-let quitting = false
-
 let registered = false
 function registerOnce() {
   if (registered) return
   registered = true
-  app.on('before-quit', () => {
-    quitting = true
-  })
   ipcMain.on('editor:flush-result', (event, requestId: unknown, saved: unknown) => {
     const id = requireString(requestId)
     const request = flushRequests.get(id)
@@ -32,7 +25,9 @@ function registerOnce() {
 
 // Zamknięcie okna (Cmd+W, czerwony przycisk, Quit) z otwartym edytorem CV najpierw czeka, aż renderer zapisze
 // oczekujące zmiany (także zakolejkowane za trwającym zapisem). Gdy zapis się nie uda, pyta natywnym oknem, czy
-// zamknąć mimo to. Z biblioteki CV i po awarii renderera okno zamyka się od razu.
+// zakończyć mimo to. Z biblioteki CV i po awarii renderera okno zamyka się od razu. Zamknięcie okna kończy aplikację
+// (`index.ts`, #144), więc ponowne zamknięcie okna ponawia też Quit, który Electron anuluje, gdy okno wstrzyma
+// zamknięcie.
 export function guardUnsavedChanges(window: BrowserWindow, dictionary: () => Dictionary): void {
   registerOnce()
   const contents = window.webContents
@@ -44,13 +39,9 @@ export function guardUnsavedChanges(window: BrowserWindow, dictionary: () => Dic
     try {
       const saved = await requestFlush(contents)
       if (window.isDestroyed()) return
-      if (!saved && !(await askToDiscard(window, dictionary()))) {
-        quitting = false
-        return
-      }
+      if (!saved && !(await askToDiscard(window, dictionary()))) return
       confirmed = true
-      if (quitting) app.quit()
-      else window.close()
+      window.close()
     } finally {
       settling = false
     }
@@ -80,14 +71,14 @@ function requestFlush(contents: WebContents): Promise<boolean> {
   })
 }
 
-// Czy zamknąć mimo nieudanego zapisu. Domyślny i Escape: „Wróć do edytora”.
+// Czy zakończyć mimo nieudanego zapisu. Domyślny i Escape: „Wróć do edytora”.
 async function askToDiscard(window: BrowserWindow, { appName, dialogs }: Dictionary): Promise<boolean> {
   const texts = dialogs.unsavedChanges
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
     message: texts.message,
-    detail: quitting ? texts.quitDetail(appName) : texts.closeDetail,
-    buttons: [quitting ? texts.quitAnyway : texts.closeAnyway, texts.backToEditor],
+    detail: texts.quitDetail(appName),
+    buttons: [texts.quitAnyway, texts.backToEditor],
     defaultId: 1,
     cancelId: 1
   })

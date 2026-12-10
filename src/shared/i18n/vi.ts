@@ -56,10 +56,8 @@ export const vi: Dictionary = {
     cvFilter: 'CV (JSON)',
     unsavedChanges: {
       message: 'Các thay đổi trong CV chưa được lưu.',
-      closeDetail: 'Nếu đóng cửa sổ bây giờ, các thay đổi mới nhất sẽ bị mất.',
       quitDetail: (appName) =>
         `Nếu thoát ${appName} bây giờ, các thay đổi mới nhất sẽ bị mất.`,
-      closeAnyway: 'Vẫn đóng',
       quitAnyway: 'Vẫn thoát',
       backToEditor: 'Quay lại trình chỉnh sửa'
     }

@@ -56,10 +56,8 @@ export const tr: Dictionary = {
     cvFilter: 'CV (JSON)',
     unsavedChanges: {
       message: 'Özgeçmişteki değişiklikleriniz kaydedilmedi.',
-      closeDetail: 'Pencereyi şimdi kapatırsanız son değişiklikleriniz kaybolur.',
       quitDetail: (appName) =>
         `${appName} uygulamasından şimdi çıkarsanız son değişiklikleriniz kaybolur.`,
-      closeAnyway: 'Yine de Kapat',
       quitAnyway: 'Yine de Çık',
       backToEditor: 'Düzenleyiciye Dön'
     }

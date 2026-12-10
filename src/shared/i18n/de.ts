@@ -56,10 +56,8 @@ export const de: Dictionary = {
     cvFilter: 'CV (JSON)',
     unsavedChanges: {
       message: 'Deine Änderungen am Lebenslauf wurden nicht gesichert.',
-      closeDetail: 'Wenn du das Fenster jetzt schließt, gehen deine letzten Änderungen verloren.',
       quitDetail: (appName) =>
         `Wenn du ${appName} jetzt beendest, gehen deine letzten Änderungen verloren.`,
-      closeAnyway: 'Trotzdem schließen',
       quitAnyway: 'Trotzdem beenden',
       backToEditor: 'Zurück zum Editor'
     }

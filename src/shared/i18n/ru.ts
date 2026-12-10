@@ -56,10 +56,8 @@ export const ru: Dictionary = {
     cvFilter: 'CV (JSON)',
     unsavedChanges: {
       message: 'Изменения в резюме не сохранены.',
-      closeDetail: 'Если закрыть окно сейчас, последние изменения будут потеряны.',
       quitDetail: (appName) =>
         `Если завершить ${appName} сейчас, последние изменения будут потеряны.`,
-      closeAnyway: 'Всё равно закрыть',
       quitAnyway: 'Всё равно завершить',
       backToEditor: 'Вернуться в редактор'
     }

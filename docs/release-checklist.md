@@ -215,6 +215,7 @@ wygenerować skryptem jak w T9 (#131) do `dist/` (nieśledzone).
 | Plik: Nowe CV ⌘N, Dodaj przykładowe CV, Importuj… ⌘O w bibliotece CV i z edytora (powrót do biblioteki) (#63) | [ ] | [ ] |
 | Plik: Eksportuj JSON… i Eksportuj do PDF… ⌘E w edytorze; w bibliotece CV wyszarzone (#63) | [ ] | [ ] |
 | Plik: w bibliotece klauzul tworzenie i import wyszarzone; Zamknij okno ⌘W (#63) | [ ] | [ ] |
+| ⌘W, czerwony przycisk i Plik → Zamknij okno kończą aplikację (w edytorze po zapisie zmian); po ponownym uruchomieniu CV, rozmiar i położenie okna jak przed zamknięciem (#144) | [ ] | [ ] |
 | Widok: „Podgląd” ⇧⌘P (z zaznaczeniem w Preview mode), aktywna tylko w edytorze CV; pełny ekran ⌃⌘F; w menu Widok tylko jedna pozycja pełnego ekranu (bez systemowego duplikatu) (#63, #123) | [ ] | [ ] |
 | ⇧⌘P przełącza tryb dokładnie raz – w polu na stronie (Page field), w CV form i bez fokusu w polu (skrót obsługuje edytor, a pozycja menu dostaje tylko nieobsłużony klawisz); przytrzymanie nie przełącza w kółko; Widok → „Podgląd” myszą też przełącza (#123, #131) | [ ] | [ ] |
 | CV Drawer → Usługi działa na zaznaczonym tekście; Okno → „Przenieś wszystko na wierzch” i lista okien (#63) | [ ] | [ ] |

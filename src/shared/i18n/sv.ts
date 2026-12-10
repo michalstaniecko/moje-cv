@@ -56,10 +56,8 @@ export const sv: Dictionary = {
     cvFilter: 'CV (JSON)',
     unsavedChanges: {
       message: 'Dina ändringar i cv:t har inte sparats.',
-      closeDetail: 'Om du stänger fönstret nu går dina senaste ändringar förlorade.',
       quitDetail: (appName) =>
         `Om du avslutar ${appName} nu går dina senaste ändringar förlorade.`,
-      closeAnyway: 'Stäng ändå',
       quitAnyway: 'Avsluta ändå',
       backToEditor: 'Tillbaka till redigeraren'
     }
