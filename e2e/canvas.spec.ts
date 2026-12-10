@@ -102,12 +102,17 @@ async function previewMenuItem() {
 const modeGroup = () => window.getByRole('group', { name: 'Mode' })
 const editButton = () => modeGroup().getByRole('button', { name: 'Edit', exact: true })
 const previewButton = () => modeGroup().getByRole('button', { name: 'Preview', exact: true })
+// Jedyny punkt orientacyjny „complementary” to Inspector – bez dawnego paska bocznego z CV form i szyną (#135).
+async function expectOnlyInspectorBesidePages() {
+  await expect(window.getByRole('complementary')).toHaveCount(1)
+  await expect(window.getByRole('complementary', { name: 'Inspector', exact: true })).toBeVisible()
+}
 
 async function expectEditMode() {
   await expect(editButton()).toHaveAttribute('aria-pressed', 'true')
   await expect(previewButton()).toHaveAttribute('aria-pressed', 'false')
-  // Bez paska bocznego i formularza (#135): strony z Page fields i Inspector.
-  await expect(window.locator('.editor-form, .editor-rail, .pane-separator')).toHaveCount(0)
+  // Bez paska bocznego (#135): obok stron jest tylko Inspector, a strony mają Page fields.
+  await expectOnlyInspectorBesidePages()
   await expect(window.locator('.preview .cv-pages').getByRole('textbox', { name: 'Full name', exact: true })).toBeVisible()
   await expect.poll(async () => (await previewMenuItem()).checked).toBe(false)
 }
@@ -115,8 +120,8 @@ async function expectEditMode() {
 async function expectPreviewMode() {
   await expect(previewButton()).toHaveAttribute('aria-pressed', 'true')
   await expect(editButton()).toHaveAttribute('aria-pressed', 'false')
-  // Strony bez Page fields i bez warstwy edycji.
-  await expect(window.locator('.editor-form, .editor-rail, .pane-separator')).toHaveCount(0)
+  // Obok stron tylko Inspector; strony bez Page fields i bez warstwy edycji.
+  await expectOnlyInspectorBesidePages()
   await expect(window.getByRole('textbox', { name: 'Full name', exact: true })).toHaveCount(0)
   await expect.poll(async () => (await previewMenuItem()).checked).toBe(true)
 }
@@ -2705,14 +2710,13 @@ test('a CV is edited with the keyboard alone: the start hint, page fields with E
   await window.keyboard.press('Meta+z')
   await expect(end).not.toHaveText('present')
 
-  // Na stronie: wszystko, co wpisano; bez CV form przez cały czas.
+  // Na stronie: wszystko, co wpisano.
   await window.keyboard.press('Escape')
   await expect(pages).toBeFocused()
   await expect(pageName()).toHaveText('Jane Doe')
   await expect(window.locator('.preview .cv-page .cv-role')).toHaveText(['Buyer'])
   await expect(window.locator('.preview .cv-page .cv-company')).toHaveText('Acme – Leeds')
   await expect(window.locator('.preview .cv-page li')).toHaveText(['Negotiated contracts.', 'Cut costs.'])
-  await expect(window.locator('.editor-form')).toHaveCount(0)
 })
 
 test('a full CV is built from a new CV with the pages and the CV elements list, without any card and without the CV form: every field of the Sample CV is on the page or in a Field popover, and Edit mode then splits the pages like Preview mode', async () => {
@@ -2720,10 +2724,6 @@ test('a full CV is built from a new CV with the pages and the CV elements list, 
   await openNewCv()
   await expect(cvElements()).toBeVisible()
   const bar = (name: string) => addBar().getByRole('button', { name, exact: true })
-  // Bez CV form – przez cały czas (Edit card nie ma w ogóle).
-  const expectNoForms = async () => {
-    await expect(window.locator('.editor-form')).toHaveCount(0)
-  }
 
   // Imię i nazwisko z podpowiedzi w pustym CV.
   await startHint().click()
@@ -2753,7 +2753,6 @@ test('a full CV is built from a new CV with the pages and the CV elements list, 
   await window.keyboard.press('Enter')
   await expect(pageField('Contact value 3')).toBeFocused()
   await window.keyboard.type('jane.example')
-  await expectNoForms()
 
   await bar('Summary').click()
   await expect(pageField('Summary')).toBeFocused()
@@ -2801,7 +2800,6 @@ test('a full CV is built from a new CV with the pages and the CV elements list, 
   await pill('Position').click()
   await expect(roleField('New position')).toBeFocused()
   await window.keyboard.type('Buyer')
-  await expectNoForms()
 
   await showDocumentPanel()
   await elementButton('Education').click()
@@ -2839,7 +2837,6 @@ test('a full CV is built from a new CV with the pages and the CV elements list, 
 
   // Wszystko jest na stronach – pasek znika.
   await expect(addBar()).toHaveCount(0)
-  await expectNoForms()
 
   // Podział stron w Edit mode jak w Preview mode: te same strony i te same bloki na nich – także po kilku stronach.
   for (let copy = 0; copy < 3; copy++) {
@@ -2860,7 +2857,6 @@ test('a full CV is built from a new CV with the pages and the CV elements list, 
   await expect.poll(focusedKey).toBeNull()
   const edit = await pageSplit()
   expect(edit.length).toBeGreaterThan(1)
-  await expectNoForms()
   await window.keyboard.press('Meta+Shift+P')
   await expect(previewButton()).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(pageSplit).toEqual(edit)
@@ -2921,7 +2917,6 @@ test('there is no Outline: the Inspector’s “CV elements” list shows the he
   await window.setViewportSize({ width: 1600, height: 1000 })
   await openFirstCv()
   await expect(window.getByRole('navigation', { name: 'Outline' })).toHaveCount(0)
-  await expect(window.locator('.editor-form')).toHaveCount(0)
   await expect(inspectorGroup('CV elements')).toHaveAttribute('aria-expanded', 'true')
   await expect(elementRows()).toHaveText(sampleElements)
 

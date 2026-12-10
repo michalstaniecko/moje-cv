@@ -59,7 +59,6 @@ test('the pages take the whole editor width next to the Inspector, in Edit mode 
   for (const mode of ['Edit', 'Preview'] as const) {
     await window.getByRole('group', { name: 'Mode' }).getByRole('button', { name: mode, exact: true }).click()
     // Bez paska bocznego, szyny i separatora: strony od lewej krawędzi panelu edytora aż do Inspektora.
-    await expect(window.locator('.editor-form, .editor-rail, .pane-separator')).toHaveCount(0)
     const panes = (await window.locator('.editor-panes').boundingBox())!
     await expect.poll(async () => (await preview.boundingBox())!.x, mode).toBeCloseTo(panes.x, 0)
     await expect
