@@ -76,10 +76,24 @@ for (const template of ['Classic', 'Modern', 'Bold'] as const) {
     // Skala 1:1, niezależna od szerokości panelu stron, i obszar okna, w którym cała strona mieści się w panelu stron
     // (bez przykrycia paskiem podglądu); okno w tle ma rozmiar zależny od ekranu, więc obszar jest emulowany.
     await window.setViewportSize({ width: 1600, height: 1500 })
+    // Paski przewijania mają szerokość zależną od systemu (macOS: nakładkowe 0 px albo klasyczne 15 px, np. z myszą).
+    // Klasyczny pasek zwęża panel stron, a strona A4 (793,69 px) wyśrodkowana w panelu zmienia położenie podpikselowe:
+    // zrzut wychodzi o 1 px szerszy, a glify są inaczej wygładzone (#147). Pasek to chrom aplikacji, nie dokument –
+    // wyłączamy go, żeby geometria stron nie zależała od ustawień systemu.
+    await window.addStyleTag({ content: '::-webkit-scrollbar { width: 0; height: 0; }' })
     await preview.getByRole('button', { name: '100%' }).click()
     const pages = preview.locator('.cv-page')
     await expect(pages.first()).toBeVisible()
+    // Wzorce zapisano z lewą krawędzią strony w x = n + 0,15625. Inne położenie podpikselowe zmienia piksele zrzutu bez
+    // zmiany dokumentu – zgłaszamy je wprost, zamiast mylącej różnicy zrzutów.
+    const expectBaselineSubpixelPosition = () =>
+      expect
+        .poll(() => pages.evaluateAll((elements) => elements.map((page) => page.getBoundingClientRect().x % 1)), {
+          message: 'pages at the sub-pixel x position of the baselines'
+        })
+        .toEqual(Array(pageCount).fill(0.15625))
     const pageCount = await pages.count()
+    await expectBaselineSubpixelPosition()
     for (let index = 0; index < pageCount; index++) {
       await pages.nth(index).evaluate((page) => page.scrollIntoView({ block: 'center' }))
       await expect(pages.nth(index)).toHaveScreenshot(`${slug}-page-${index + 1}.png`, { animations: 'disabled', caret: 'hide' })
@@ -98,6 +112,7 @@ for (const template of ['Classic', 'Modern', 'Bold'] as const) {
     await window.mouse.move(1, 1)
     await expect(pages).toHaveCount(pageCount)
     await expect.poll(blocksOnPages).toEqual(previewBlocks)
+    await expectBaselineSubpixelPosition()
     for (let index = 0; index < pageCount; index++) {
       await pages.nth(index).evaluate((page) => page.scrollIntoView({ block: 'center' }))
       await expect(pages.nth(index)).toHaveScreenshot(`${slug}-page-${index + 1}.png`, { animations: 'disabled', caret: 'hide' })
