@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { EditSession } from '../canvas/useEditSession'
 import { updateHeader } from '../editor/documentEdits'
-import { usePhotoPicker } from '../editor/fields/PhotoField'
+import { usePhotoPicker } from '../editor/fields/usePhotoPicker'
 import { useDictionary } from '../i18n'
 import type { PanelProps } from './ElementPanel'
 import { PhotoSwitch } from './InspectorSwitch'
@@ -32,8 +32,6 @@ export function PhotoPanel({ editor, document, session, onRemove }: PanelProps) 
   const remove = () => {
     setRemoved(true)
     onRemove(updateHeader({ photo: null }), {
-      entryId: 'photo',
-      listId: 'photo',
       // Panel zamknięty w międzyczasie – fokus na zdjęciu na stronie.
       restore: () => {
         const button = window.document.querySelector<HTMLElement>(REMOVE_SELECTOR)

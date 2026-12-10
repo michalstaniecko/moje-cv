@@ -1,6 +1,6 @@
 import { ClauseSelect } from '../canvas/ConsentToolbar'
 import { applyClause, updateConsent } from '../editor/documentEdits'
-import { SaveAsNewClause } from '../editor/fields/ConsentFields'
+import { SaveAsNewClause } from '../editor/fields/SaveAsNewClause'
 import { useDictionary } from '../i18n'
 import type { PanelProps } from './ElementPanel'
 import { InspectorSwitch } from './InspectorSwitch'

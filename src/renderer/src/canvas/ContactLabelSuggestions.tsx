@@ -6,7 +6,7 @@ import { FieldPopover } from './FieldPopover'
 import { fieldChange, pageFieldByKey } from './pageFields'
 import { pageFieldElement, type ActiveFieldStore } from './useActiveField'
 
-// Podpowiedzi etykiety kontaktu na stronie (docs/specs/wysiwyg-editing.md, W14): w CV form – `datalist`, na stronie –
+// Podpowiedzi etykiety kontaktu na stronie (docs/specs/wysiwyg-editing.md, W14):
 // lista `role="listbox"` w Field popover pod polem etykiety z fokusem. Pole etykiety jest combobox z
 // `aria-autocomplete="list"` (PageField.tsx): fokus zostaje w nim, a lista jest filtrowana tym, co wpisano. ↑/↓ wybierają
 // podpowiedź (`aria-activedescendant`), Enter ją wstawia (osobny krok cofania), Escape i klik obok chowają listę do

@@ -23,7 +23,7 @@ export const accentPresets = [
   ['black', '#111111']
 ] as const
 
-// Klucz łączenia kroków cofania własnego koloru – ten sam co w CV form: przeciąganie w wyborze koloru to jeden krok.
+// Klucz łączenia kroków cofania własnego koloru (`settings:accentColor`): przeciąganie w wyborze koloru to jeden krok.
 const ACCENT_MERGE_KEY = 'settings:accentColor'
 
 // Panel „Dokument” Inspektora (bez zaznaczenia): zwijane grupy Szablon, Styl, „CV elements” i Język. Każda zmiana idzie

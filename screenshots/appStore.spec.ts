@@ -130,17 +130,14 @@ for (const language of ['pl', 'en'] as const) {
     await rows.filter({ hasText: sample.name }).getByRole('button', { name: t.library.open }).click()
     const preview = window.locator('.preview')
     await expect(preview.locator('.cv-page').first()).toBeVisible()
-    // Formularz przewinięty do nagłówka CV, żeby edytor pokazywał treść, a nie tylko wybór wyglądu (ten jest w 03).
-    await window.getByLabel(t.editor.fullName).evaluate((element) => element.closest('section, fieldset')?.scrollIntoView({ block: 'start' }))
     await shoot(language, '01-editor')
 
-    // Wybór templatu: sekcja CV design z miniaturami, wybrany „Nowoczesny” / „Modern”.
+    // Wybór templatu: grupa Template w panelu „Dokument” Inspektora z miniaturami, wybrany „Nowoczesny” / „Modern”.
     const picker = window.getByRole('radiogroup', { name: t.editor.template })
     const modern = picker.getByRole('radio', { name: t.editor.templateNames.modern })
     await picker.locator('label', { has: window.getByRole('radio', { name: t.editor.templateNames.modern }) }).click()
     await expect(modern).toBeChecked()
     await expect(preview.locator('.cv.cv-template-modern')).toHaveCount(1)
-    await window.getByRole('heading', { name: t.editor.cvDesign }).evaluate((element) => element.scrollIntoView({ block: 'start' }))
     await shoot(language, '03-templates')
 
     // Eksport do PDF: komunikat o zapisanym pliku z przyciskami „Otwórz” i „Pokaż w Finderze”.

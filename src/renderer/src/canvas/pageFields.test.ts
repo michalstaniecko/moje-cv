@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { en } from '../../../shared/i18n/en'
 import { generateBlocks } from '../domain/blocks'
 import { sampleCvs } from '../domain/sampleCv'
-import type { CvDocument } from '../domain/schema'
+import type { CvDocument, Section } from '../domain/schema'
 import type { SlotName } from '../template/editable'
 import { templates } from '../template/templates'
 import {
@@ -25,6 +25,7 @@ import {
   pageFieldOf,
   pageFieldTarget,
   pasteLines,
+  removeField,
   splitField
 } from './pageFields'
 
@@ -131,7 +132,7 @@ describe('pageFieldOf', () => {
     expect(pageFieldOf(entry(revealed), 'bullet', withEmptyFirst, t, revealed)!.key).toBe('experience:e1:bullet:empty')
   })
 
-  it('gives the label and the value of every contact on the page, named like the CV form, without spellchecking', () => {
+  it('gives the label and the value of every contact on the page, named by their number, without spellchecking', () => {
     const fields = fieldsOf(sample, 'classic', ['contactLabel', 'contactValue'])
     expect(fields.filter((field) => field.key.startsWith('contact:c1:'))).toEqual([
       { block: 'header', slot: 'contactLabel', key: 'contact:c1:label', fragment: 'contacts', label: 'Contact label 1', placeholder: 'Label', spellcheck: false, value: 'Phone' },
@@ -166,21 +167,9 @@ describe('pageFieldOf', () => {
 })
 
 describe('field keys', () => {
-  it('are the undo merge keys of the same fields in the CV form', () => {
-    const source = (file: string) => readFileSync(join(__dirname, '../editor/fields', file), 'utf8')
-    expect(source('FullNameField.tsx')).toContain(`'header:fullName'`)
-    expect(source('SummaryField.tsx')).toContain(`'header:summary'`)
-    expect(source('SectionTitleField.tsx')).toContain('`section:${section.id}:title`')
-    expect(source('ExperienceItemFields.tsx')).toContain('`experience:${item.id}:${field}`')
-    expect(source('ExperienceItemFields.tsx')).toContain('mergeKey(`bullet:${bullet.id}`)')
-    expect(source('EducationItemFields.tsx')).toContain('`education:${item.id}:${field}`')
-    // Daty: `patchItem({ start }, 'start')` – ten sam klucz co żeton daty (`…:start|end`).
-    expect(source('ExperienceItemFields.tsx')).toContain("patchItem({ start }, 'start')")
-    expect(source('EducationItemFields.tsx')).toContain("patchItem({ end }, 'end')")
-    expect(source('ListItemsFields.tsx')).toContain('`list:${item.id}:text`')
-    expect(source('ContactsFields.tsx')).toContain('`contact:${contact.id}:label`')
-    expect(source('ContactsFields.tsx')).toContain('`contact:${contact.id}:value`')
-    expect(source('ConsentFields.tsx')).toContain(`'consent:text'`)
+  it('are also the undo merge key of the section name in the Inspector', () => {
+    const source = readFileSync(join(__dirname, '../inspector/SectionPanel.tsx'), 'utf8')
+    expect(source).toContain('`section:${section.id}:title`')
   })
 
   it('map to the part of the CV and back', () => {
@@ -257,7 +246,7 @@ describe('date tokens', () => {
     expect(entryDates('experience:e1:role', sample)).toBeNull()
   })
 
-  it('have the short names of the CV form', () => {
+  it('have short names', () => {
     expect(['experience:e1:start', 'experience:e1:end', 'education:ed1:start', 'education:ed1:end'].map((key) => dateName(key, t))).toEqual([
       'From',
       'To',
@@ -490,3 +479,47 @@ describe('the field menu of a bullet, a list item or a contact', () => {
     expect(fieldMoves('section:education:title', sample)).toBeNull()
   })
 })
+
+describe('removing a bullet or a list item from its field menu', () => {
+  // ADR-0011: „Remove bullet N” / „Remove item N” usuwa niepusty element jednym krokiem cofania.
+  it('names the element by its number and removes it, whatever its text', () => {
+    const bullet = removeField('experience:e1:bullet:e1-b2', sample)!
+    expect(bullet.label(t)).toBe('Remove bullet 2')
+    expect(bulletTexts(bullet.change(sample), 'e1')).toEqual(bulletTexts(sample, 'e1').filter((_, index) => index !== 1))
+    const item = removeField('list:l1:text', sample)!
+    expect(item.label(t)).toBe('Remove item 1')
+    expect(listTexts(item.change(sample), 'languages')).toEqual(['German – B2'])
+  })
+
+  it('puts the caret at the start of the next element, else at the end of the previous one', () => {
+    expect(removeField('experience:e1:bullet:e1-b2', sample)!.focus).toEqual({ key: 'experience:e1:bullet:e1-b3', fragment: 'item:e1', caret: 0 })
+    expect(removeField('list:l1:text', sample)!.focus).toEqual({ key: 'list:l2:text', fragment: 'list:languages', caret: 0 })
+    expect(removeField('list:l2:text', sample)!.focus).toEqual({ key: 'list:l1:text', fragment: 'list:languages', caret: 'English – native'.length })
+  })
+
+  it('puts the caret in the position of its last bullet, and gives up after the last item of a list section, which leaves the pages', () => {
+    const onlyBullets = bulletTexts(sample, 'e1')
+      .slice(1)
+      .reduce((document) => removeField(`experience:e1:bullet:${firstBulletId(document)}`, document)!.change(document), sample)
+    expect(bulletTexts(onlyBullets, 'e1')).toHaveLength(1)
+    const role = (sectionOf(sample, 'experience') as Extract<Section, { type: 'experience' }>).items[0]!.role
+    expect(removeField(`experience:e1:bullet:${firstBulletId(onlyBullets)}`, onlyBullets)!.focus).toEqual({
+      key: 'experience:e1:role',
+      fragment: 'item:e1',
+      caret: role.length
+    })
+    const oneItem = removeField('list:l2:text', sample)!.change(sample)
+    expect(removeField('list:l1:text', oneItem)!.focus).toBeNull()
+  })
+
+  it('is not there for contacts and other fields', () => {
+    expect(removeField('contact:c2:value', sample)).toBeNull()
+    expect(removeField('experience:e1:role', sample)).toBeNull()
+    expect(removeField('header:summary', sample)).toBeNull()
+  })
+})
+
+const firstBulletId = (document: CvDocument) => {
+  const section = sectionOf(document, 'experience')
+  return section.type === 'experience' ? section.items[0]!.bullets[0]!.id : ''
+}

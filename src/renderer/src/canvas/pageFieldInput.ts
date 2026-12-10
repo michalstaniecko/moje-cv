@@ -30,7 +30,7 @@ export function replaceSelection(value: string, selection: TextSelection, insert
   return { value: value.slice(0, start) + insert + value.slice(end), caret: start + insert.length }
 }
 
-// Kursor po zmianie wartości spoza pola (cofnij/ponów, zmiana z CV form): na końcu zmienionego zakresu nowej wartości –
+// Kursor po zmianie wartości spoza pola (cofnij/ponów, zmiana z Inspektora): na końcu zmienionego zakresu nowej wartości –
 // za wspólnym początkiem i przed wspólnym końcem starej i nowej wartości.
 export function caretAfterChange(previous: string, next: string): number {
   let prefix = 0

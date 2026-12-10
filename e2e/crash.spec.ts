@@ -141,9 +141,8 @@ test('a rendering error shows a translated “Something went wrong” screen who
 test('a change made in the editor right before a rendering error is kept after Reload', async () => {
   await launchWithLanguageMenu()
   await cvList().getByRole('button', { name: 'Open' }).click()
-  // Pole w CV form (domyślnie pasek boczny zwinięty do szyny); wybór zostaje po Wczytaj ponownie.
-  await window.locator('.editor-panes').getByRole('button', { name: 'Form', exact: true }).click()
-  const fullName = window.locator('.editor-form').getByLabel('Full name')
+  // Page field imienia na stronie.
+  const fullName = window.locator('.preview .cv-pages').getByRole('textbox', { name: 'Full name', exact: true })
   await expect(fullName).toBeVisible()
 
   // Zmiana w polu, a zaraz potem – przed autozapisem (~500 ms) – błąd przy przerysowaniu po zmianie języka:
@@ -159,7 +158,9 @@ test('a change made in the editor right before a rendering error is kept after R
   await expect(window.getByRole('alert')).toHaveText('Coś poszło nie tak')
   await window.getByRole('button', { name: 'Wczytaj ponownie' }).click()
   await window.getByRole('list', { name: 'Lista CV' }).getByRole('button', { name: 'Otwórz' }).click()
-  await expect(window.getByLabel('Imię i nazwisko')).toHaveValue('Ewa Nowak')
+  await expect(
+    window.locator('.preview .cv-pages').getByRole('textbox', { name: 'Imię i nazwisko', exact: true })
+  ).toHaveText('Ewa Nowak')
 })
 
 // Podmienia natywne okno błędu i zapamiętuje tytuł oraz treść każdego wywołania.

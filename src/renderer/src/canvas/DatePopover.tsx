@@ -14,7 +14,7 @@ import { offsetOf, pageFieldElement, type ActiveFieldStore } from './useActiveFi
 
 // Daty wpisów na stronach (docs/specs/wysiwyg-editing.md, W12): każda data to żeton daty – przycisk w miejscu daty
 // w `.cv-date` (napis „03.2021”, „present” w CV language albo placeholder „From”/„To” w odsłoniętym wpisie). Klik, Enter
-// albo spacja otwiera przy nim Field popover daty: pole miesiąca (`MonthField`, jak w CV form), przy końcu stanowiska
+// albo spacja otwiera przy nim Field popover daty: pole miesiąca (`MonthField`), przy końcu stanowiska
 // „Obecnie tu pracuję”, „Wyczyść” i ostrzeżenie o odwróconych datach. Zmiana widać od razu na stronie; Escape i Enter
 // zamykają popover i wracają na żeton.
 // Poza rozwiniętym wpisem (aktywnym fragmentem) daty są jednym napisem jak w PDF (`JoinedDates`, jak linie złączone
@@ -280,7 +280,7 @@ function DatePanel({
   const change = (next: YearMonth | 'present' | null, merge: boolean) =>
     editor.edit(dateChange(fieldKey, next), merge ? fieldKey : undefined)
 
-  // Koniec sprzed zaznaczenia „Obecnie tu pracuję” – wraca po odznaczeniu (jak w CV form).
+  // Koniec sprzed zaznaczenia „Obecnie tu pracuję” – wraca po odznaczeniu.
   const endBeforePresent = useRef<YearMonth | null>(null)
   const togglePresent = (present: boolean) => {
     if (present && values.end !== 'present') endBeforePresent.current = values.end

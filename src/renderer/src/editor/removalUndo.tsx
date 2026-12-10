@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import type { CvDocument } from '../domain/schema'
 import { useDictionary } from '../i18n'
@@ -6,31 +6,19 @@ import type { CvEditor } from './cvEditor'
 
 type Change = (document: CvDocument) => CvDocument
 
-// Dokąd wraca fokus po „Cofnij”: do pierwszego pola przywróconej pozycji (element z `data-entry-id`), a gdy go nie ma,
-// do przycisku dodawania w tej samej liście (`data-add-for`). `restore` – zamiast szukania pola (np. kursor w przywróconym
-// wpisie na stronie).
+// Dokąd wraca fokus po „Cofnij”: `restore` stawia go przy przywróconej pozycji (np. kursor w przywróconym wpisie na
+// stronie).
 export type RemovalFocus = {
-  entryId: string
-  listId: string
-  restore?: () => void
+  restore: () => void
 }
 
-// Usunięcie z formularza albo ze stron (kontakt, zdjęcie, stanowisko, punkt, wykształcenie, element listy) –
+// Usunięcie ze stron albo z Inspektora (kontakt, zdjęcie, stanowisko, punkt, wykształcenie, element listy) –
 // z komunikatem „Usunięto. Cofnij”.
 export type RemoveWithUndo = (change: Change, focus: RemovalFocus) => void
 
 type Removal = { key: number; document: CvDocument; focus: RemovalFocus }
 
 const REMOVAL_MESSAGE_MS = 8000
-
-const RemoveContext = createContext<RemoveWithUndo | null>(null)
-export const RemoveProvider = RemoveContext.Provider
-
-export function useRemove(): RemoveWithUndo {
-  const remove = useContext(RemoveContext)
-  if (!remove) throw new Error('useRemove poza <RemoveProvider>')
-  return remove
-}
 
 // Ostatnie usunięcie w edytorze. Komunikat dotyczy tylko dokumentu zaraz po usunięciu: każda kolejna zmiana (także
 // Cofnij/Ponów z klawiatury lub menu) go chowa, więc „Cofnij” w komunikacie cofa zawsze dokładnie to usunięcie.
@@ -55,7 +43,7 @@ export function useRemovalUndo(editor: CvEditor) {
   // Po przywróceniu pozycji (już w DOM) fokus wraca w jej okolice.
   useEffect(() => {
     if (!focusAfterUndo.current) return
-    focusNear(focusAfterUndo.current)
+    focusAfterUndo.current.restore()
     focusAfterUndo.current = null
   }, [document])
 
@@ -71,24 +59,7 @@ export function useRemovalUndo(editor: CvEditor) {
   return { removal, remove, undo, dismiss }
 }
 
-function focusNear({ entryId, listId, restore }: RemovalFocus) {
-  if (restore) {
-    restore()
-    return
-  }
-  const near = (scope: ParentNode) => {
-    const entry = scope.querySelector(`[data-entry-id="${CSS.escape(entryId)}"]`)
-    return (
-      entry?.querySelector<HTMLElement>('input:not([type="checkbox"]):not(:disabled), textarea') ??
-      entry?.querySelector<HTMLElement>('button') ??
-      scope.querySelector<HTMLElement>(`[data-add-for="${CSS.escape(listId)}"]`)
-    )
-  }
-  near(window.document)?.focus()
-}
-
-// „Usunięto. Cofnij” – pływający komunikat w lewym dolnym rogu panelu stron, wspólny dla stron i CV form (widoczny
-// niezależnie od paska bocznego). Kontener `role="status"` jest stale w DOM, a treść pojawia się po
+// „Usunięto. Cofnij” – pływający komunikat w lewym dolnym rogu panelu stron, wspólny dla stron i Inspektora. Kontener `role="status"` jest stale w DOM, a treść pojawia się po
 // usunięciu, żeby czytnik ekranu ją ogłosił. Fokus nie jest przenoszony; „Cofnij” jest osiągalne Tabem.
 export function RemovalMessage({
   removal,

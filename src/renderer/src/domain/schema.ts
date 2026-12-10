@@ -132,15 +132,9 @@ export const cvDisplayName = (name: string, untitled: string) => name.trim() || 
 // Nazwa klauzuli do wyświetlenia – dla klauzuli bez nazwy `untitled` w języku interfejsu.
 export const clauseName = (clause: Pick<Clause, 'name'>, untitled: string) => clause.name.trim() || untitled
 
-// Szerokość formularza w edytorze CV w px (separator między formularzem a podglądem).
-export const formWidthSchema = z.int().positive()
-
-// Pasek boczny edytora CV w Edit mode (GLOSSARY.md): CV form albo szyna (zwinięty). `outline` – Outline, którego już
-// nie ma (ADR-0012); zapisany z wcześniejszych wersji czyta się jak `collapsed` (editor/useEditorSidebar.ts).
-export const editorSidebars = ['outline', 'form', 'collapsed'] as const
-export const editorSidebarSchema = z.enum(editorSidebars)
-export type EditorSidebar = z.infer<typeof editorSidebarSchema>
-
+// Ustawienia aplikacji. Pola, których ta wersja nie zna – także usunięte (`formWidth` i `editorSidebar` z czasów
+// CV form, #135) – są przy odczycie pomijane (domyślne zachowanie `z.object`), zamiast blokować cały plik ustawień,
+// i znikają przy następnym zapisie.
 export const appSettingsSchema = z.object({
   schemaVersion: z.literal(1),
   clauses: z.array(clauseSchema),
@@ -160,13 +154,6 @@ export const appSettingsSchema = z.object({
       maximized: z.boolean()
     })
     .optional(),
-  // Szerokość formularza w edytorze CV w px (separator między formularzem a podglądem) – jedna dla całej aplikacji.
-  // Brak pola = szerokość domyślna (bez podbijania wersji schematu).
-  formWidth: formWidthSchema.optional(),
-  // Pasek boczny edytora CV: `outline`, `form` albo `collapsed` – jeden dla całej aplikacji. Brak pola = `collapsed`
-  // (bez podbijania wersji schematu). Nieznana wartość (np. z nowszej wersji aplikacji) znaczy to samo co brak pola,
-  // zamiast blokować cały plik ustawień, i znika przy następnym zapisie.
-  editorSidebar: editorSidebarSchema.optional().catch(undefined),
   // Stan sprawdzania nowej wersji w `.dmg` (ADR-0006): kiedy ostatnio się udało, jaka wersja była wtedy najnowsza
   // i którą wersję użytkownik zamknął w pasku. Brak pola = sprawdzenie nigdy się nie odbyło (bez podbijania wersji schematu).
   updateCheck: z

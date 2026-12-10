@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import type { CvDocument, EducationItem, ExperienceItem, TextItem } from '../src/renderer/src/domain/schema'
 
 // Edycja na stronach CV (docs/specs/inline-editing-redesign.md, docs/specs/wysiwyg-editing.md): tryby Edit mode /
 // Preview mode, Page fields, Field popovers i warstwa edycji.
@@ -38,24 +39,40 @@ test.afterEach(async () => {
   await rm(outputDir, { recursive: true, force: true })
 })
 
-// Otwiera pierwsze CV z biblioteki i rozwija pasek boczny do CV form: testy warstwy edycji sprawdzają w nim, że strony
-// i formularz zmieniają to samo. Bez formularza (domyślnie zwinięty do szyny) – `openFirstCvWithPages`.
+// Otwiera pierwsze CV z biblioteki: strony z warstwą edycji i Inspector (CV form już nie ma, #135).
 async function openFirstCv() {
-  await openFirstCvWithPages()
-  await showCvForm()
-}
-
-async function openFirstCvWithPages() {
   await window.getByRole('list', { name: 'CV list' }).getByRole('button', { name: 'Open' }).click()
   await expect(window.locator('.preview .cv-page').first()).toBeVisible()
 }
 
-// CV form w pasku bocznym: „Form” na szynie, jeśli pasek jest zwinięty (wybór zostaje na całą sesję aplikacji).
-async function showCvForm() {
-  const form = window.locator('.editor-form')
-  await expect(form.or(window.locator('.editor-rail'))).toBeVisible()
-  if (!(await form.isVisible())) await window.locator('.editor-rail').getByRole('button', { name: 'Form', exact: true }).click()
-  await expect(form).toBeVisible()
+// Zapisane CV – ostatnio zmieniony plik w `cvs` danych aplikacji (autozapis idzie chwilę po zmianie, więc sprawdzenia
+// czekają na niego przez `expect.poll`). Tu sprawdza się to, co dawniej pokazywało pole CV form.
+async function savedCvPath() {
+  const directory = join(outputDir, 'user-data', 'cvs')
+  const files = (await readdir(directory)).filter((file) => file.endsWith('.json')).map((file) => join(directory, file))
+  const modified = await Promise.all(files.map(async (file) => ({ file, at: (await stat(file)).mtimeMs })))
+  return modified.sort((a, b) => b.at - a.at)[0]!.file
+}
+
+async function savedCv(): Promise<CvDocument> {
+  return JSON.parse(await readFile(await savedCvPath(), 'utf8')) as CvDocument
+}
+
+// Wpisy sekcji zapisanego CV (sekcje Sample CV: `experience`, `education`, listy `skills`, `languages`, `hobby`).
+const savedSection = async (id: string) => (await savedCv()).sections.find((section) => section.id === id)!
+const savedPositions = async () => (await savedSection('experience')).items as ExperienceItem[]
+const savedEducation = async () => (await savedSection('education')).items as EducationItem[]
+const savedListItems = async (id: string) => ((await savedSection(id)).items as TextItem[]).map((item) => item.text)
+
+// Zmienia zapisane CV na dysku przy zamkniętej aplikacji (treść, której nie da się wygodnie wpisać na stronie, np. nowe
+// linie w podsumowaniu Classic) i uruchamia aplikację ponownie, z tym samym katalogiem danych, w bibliotece CV.
+async function changeSavedCv(change: (cv: CvDocument) => void) {
+  const path = await savedCvPath()
+  await app.close()
+  const cv = JSON.parse(await readFile(path, 'utf8')) as CvDocument
+  change(cv)
+  await writeFile(path, JSON.stringify(cv))
+  await launch()
 }
 
 // Pozycja menu aplikacji wywołana w procesie głównym (natywnego menu Playwright nie kliknie), jak w export.spec.ts.
@@ -85,22 +102,27 @@ async function previewMenuItem() {
 const modeGroup = () => window.getByRole('group', { name: 'Mode' })
 const editButton = () => modeGroup().getByRole('button', { name: 'Edit', exact: true })
 const previewButton = () => modeGroup().getByRole('button', { name: 'Preview', exact: true })
+// Jedyny punkt orientacyjny „complementary” to Inspector – bez dawnego paska bocznego z CV form i szyną (#135).
+async function expectOnlyInspectorBesidePages() {
+  await expect(window.getByRole('complementary')).toHaveCount(1)
+  await expect(window.getByRole('complementary', { name: 'Inspector', exact: true })).toBeVisible()
+}
 
 async function expectEditMode() {
   await expect(editButton()).toHaveAttribute('aria-pressed', 'true')
   await expect(previewButton()).toHaveAttribute('aria-pressed', 'false')
-  await expect(window.locator('.editor-form')).toHaveCount(1)
-  await expect(window.locator('.pane-separator')).toHaveCount(1)
+  // Bez paska bocznego (#135): obok stron jest tylko Inspector, a strony mają Page fields.
+  await expectOnlyInspectorBesidePages()
+  await expect(window.locator('.preview .cv-pages').getByRole('textbox', { name: 'Full name', exact: true })).toBeVisible()
   await expect.poll(async () => (await previewMenuItem()).checked).toBe(false)
 }
 
 async function expectPreviewMode() {
   await expect(previewButton()).toHaveAttribute('aria-pressed', 'true')
   await expect(editButton()).toHaveAttribute('aria-pressed', 'false')
-  // Bez paska bocznego: ani formularza, ani separatora w DOM; strony na całą szerokość.
-  await expect(window.locator('.editor-form')).toHaveCount(0)
-  await expect(window.locator('.pane-separator')).toHaveCount(0)
-  await expect(window.locator('.editor-form').getByLabel('Full name')).toHaveCount(0)
+  // Obok stron tylko Inspector; strony bez Page fields i bez warstwy edycji.
+  await expectOnlyInspectorBesidePages()
+  await expect(window.getByRole('textbox', { name: 'Full name', exact: true })).toHaveCount(0)
   await expect.poll(async () => (await previewMenuItem()).checked).toBe(true)
 }
 
@@ -116,7 +138,7 @@ test('the Edit | Preview toggle switches the editor between Edit mode and Previe
   await expect(previewButton()).toBeFocused()
   const preview = window.locator('.preview')
   const panes = window.locator('.editor-panes')
-  // Bez paska bocznego: strony zajmują panel edytora poza Inspektorem.
+  // Strony zajmują panel edytora poza Inspektorem.
   const inspectorWidth = (await window.getByRole('complementary', { name: 'Inspector', exact: true }).boundingBox())!.width
   await expect
     .poll(async () => (await preview.boundingBox())!.width)
@@ -127,7 +149,6 @@ test('the Edit | Preview toggle switches the editor between Edit mode and Previe
 
   await editButton().click()
   await expectEditMode()
-  await expect(window.locator('.editor-form').getByLabel('Full name')).toBeVisible()
 
   // Tryb nie jest zapamiętywany: po wyjściu i ponownym otwarciu CV – Edit mode, a menu znów nieaktywne poza edytorem.
   await previewButton().click()
@@ -141,7 +162,7 @@ test('the Edit | Preview toggle switches the editor between Edit mode and Previe
 
 test('Cmd+Shift+P and View → Preview switch the modes, also from a text field, and move the focus to the toggle', async () => {
   await openFirstCv()
-  await window.locator('.editor-form').getByLabel('Full name').focus()
+  await window.locator('.preview .cv-pages').getByRole('textbox', { name: 'Full name', exact: true }).click()
   await window.keyboard.press('Meta+Shift+P')
   await expectPreviewMode()
   await expect(previewButton()).toBeFocused()
@@ -170,8 +191,10 @@ test('switching the mode is not an undo step and does not change the document; z
   await expectEditMode()
 
   // Zmiana dokumentu, potem przełączenie: Cmd+Z cofa zmianę dokumentu, a nie tryb.
-  const fullName = window.locator('.editor-form').getByLabel('Full name')
-  await fullName.fill('Jane Changed')
+  const fullName = window.locator('.preview .cv-pages').getByRole('textbox', { name: 'Full name', exact: true })
+  await fullName.click()
+  await window.keyboard.press('Meta+a')
+  await window.keyboard.type('Jane Changed')
   await expect(status).toHaveText('Changes saved')
   const preview = window.locator('.preview')
   await expect(preview.locator('.cv-page .cv-name')).toHaveText('Jane Changed')
@@ -202,7 +225,7 @@ const undoButton = () => historyGroup().getByRole('button', { name: 'Undo', exac
 const redoButton = () => historyGroup().getByRole('button', { name: 'Redo', exact: true })
 
 test('Undo and Redo in the toolbar undo and redo a change made on the page in both modes, are disabled when there is nothing to undo or redo and show their shortcuts', async () => {
-  await openFirstCvWithPages()
+  await openFirstCv()
   // Na świeżo otwartym CV nie ma czego cofnąć ani ponowić: oba przyciski wyłączone (także dla czytnika ekranu).
   await expect(undoButton()).toBeDisabled()
   await expect(redoButton()).toBeDisabled()
@@ -253,14 +276,13 @@ test('Undo and Redo in the toolbar undo and redo a change made on the page in bo
 })
 
 test('Preview mode does not highlight oversized fragments on the pages but warns in the preview bar, and “Show” switches to Edit mode', async () => {
+  // Podsumowanie wyższe niż strona (zapisane w CV – tak długiego tekstu nie wpisuje się w teście znak po znaku).
+  await changeSavedCv((cv) => {
+    cv.header.summary = Array.from({ length: 200 }, (_, i) => `A very long summary, line ${i + 1}.`).join('\n')
+  })
   await openFirstCv()
   const preview = window.locator('.preview')
   const warning = preview.getByText('Some content doesn’t fit on a page')
-  await previewButton().click()
-  await expect(warning).toHaveCount(0)
-  await editButton().click()
-
-  await window.locator('.editor-form').getByLabel('Summary').fill(Array.from({ length: 200 }, (_, i) => `A very long summary, line ${i + 1}.`).join('\n'))
   const message = 'This fragment is too long to fit on a page – shorten it'
   await expect(preview.locator('.cv-block--oversized')).toHaveCount(1)
   await expect(preview.getByText(message)).toBeVisible()
@@ -337,8 +359,6 @@ const pageField = (name: string) => window.locator('.preview .cv-pages').getByRo
 const titleField = (title: string) => pageField(`Section title “${title}”`)
 // Etykieta kontaktu na stronie – combobox z podpowiedziami etykiet (S4).
 const labelField = (number: number) => window.locator('.preview .cv-pages').getByRole('combobox', { name: `Contact label ${number}`, exact: true })
-// Pole CV form (etykieta pola tekstowego zawiera też jego tekst – bez `exact`).
-const formField = (label: string) => window.locator('.editor-form').getByLabel(label)
 // Numer strony (od 0), na której leży element.
 const pageIndexOf = (locator: Locator) =>
   locator.evaluate((element) => [...element.ownerDocument.querySelectorAll('.preview .cv-pages > .cv-page')].findIndex((page) => page.contains(element)))
@@ -381,7 +401,7 @@ type ComputedStyleOf = (element: unknown, pseudo: string) => { content: string }
 const placeholderOf = (field: Locator) =>
   field.evaluate((element) => (globalThis as unknown as { getComputedStyle: ComputedStyleOf }).getComputedStyle(element, '::before').content)
 
-test('the name is edited on the page: a click puts the caret at the clicked character, typing changes the page, the form and the PDF, and Cmd+Z undoes it in the same steps as the form', async () => {
+test('the name is edited on the page: a click puts the caret at the clicked character, typing changes the page, the saved CV and the PDF, and Cmd+Z undoes it in steps', async () => {
   await openFirstCv()
   const name = pageField('Full name')
   await expect(name).toHaveText('Jane Example')
@@ -393,7 +413,7 @@ test('the name is edited on the page: a click puts the caret at the clicked char
   await expect.poll(caret).toEqual({ key: 'header:fullName', offset: 5, collapsed: true })
   await window.keyboard.type('X ')
   await expect(pageName()).toHaveText('Jane X Example')
-  await expect(formField('Full name')).toHaveValue('Jane X Example')
+  await expect.poll(async () => (await savedCv()).header.fullName).toBe('Jane X Example')
   await expect(window.getByRole('dialog')).toHaveCount(0)
 
   // Seria znaków to jeden krok cofania; po cofnięciu kursor stoi na końcu zmienionego miejsca, pole ma dalej fokus.
@@ -405,17 +425,24 @@ test('the name is edited on the page: a click puts the caret at the clicked char
   await expect(pageName()).toHaveText('Jane X Example')
   await expect.poll(caret).toEqual({ key: 'header:fullName', offset: 7, collapsed: true })
 
-  // Ten sam klucz łączenia kroków co pole formularza: pisanie na stronie i zaraz potem w formularzu to jeden krok.
+  // Pisanie w polu po wyjściu z niego i powrocie to dalej ten sam krok (ten sam klucz łączenia kroków pola).
   await window.keyboard.press('Meta+ArrowRight')
   await window.keyboard.type(' A')
-  await formField('Full name').focus()
+  await window.keyboard.press('Escape')
+  await clickAtCharacter(name, 3)
   await window.keyboard.press('Meta+ArrowRight')
   await window.keyboard.type('B')
   await expect(pageName()).toHaveText('Jane X Example AB')
   await window.keyboard.press('Meta+z')
   await expect(pageName()).toHaveText('Jane X Example')
-  // Zmiana z formularza trafia do pola na stronie, które nie ma fokusu.
-  await formField('Full name').fill('Jane Example Jr')
+  // Cofnięcie bez fokusu w polu (przycisk Cofnij) też trafia do pola na stronie.
+  await window.keyboard.press('Escape')
+  await window.locator('.toolbar').getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(name).toHaveText('Jane Example')
+  await expect(name).not.toBeFocused()
+  await clickAtCharacter(name, 3)
+  await window.keyboard.press('Meta+ArrowRight')
+  await window.keyboard.type(' Jr')
   await expect(name).toHaveText('Jane Example Jr')
 
   const pdfPath = join(outputDir, 'cv.pdf')
@@ -430,7 +457,7 @@ test('the summary and the section titles are edited on the page in every place a
   const summary = pageField('Summary')
   await clickAtCharacter(summary, 0)
   await window.keyboard.type('Hello. ')
-  await expect(formField('Summary')).toHaveValue(/^Hello\. Procurement specialist/)
+  await expect.poll(async () => (await savedCv()).header.summary).toMatch(/^Hello\. Procurement specialist/)
 
   // Enter w polu jednowierszowym przechodzi do następnego pola (z imienia – do etykiety pierwszego kontaktu).
   await clickAtCharacter(pageField('Full name'), 0)
@@ -441,15 +468,17 @@ test('the summary and the section titles are edited on the page in every place a
   await expect(summary).toBeFocused()
   await window.keyboard.press('Enter')
   await expect(titleField('Work experience')).toBeFocused()
-  await expect(formField('Summary')).toHaveValue(/^Hello\. Procurement specialist/)
+  await expect.poll(async () => (await savedCv()).header.summary).toMatch(/^Hello\. Procurement specialist/)
 
   // Tytuł obok listy (Classic) i tytuł nad listą (Modern) – to samo pole sekcji.
   await clickAtCharacter(titleField('Skills'), 5)
   await window.keyboard.press('Meta+ArrowRight')
   await window.keyboard.type(' & tools')
   await expect(window.locator('.preview .cv-page .cv-section-title', { hasText: /^Skills & tools$/ })).toHaveCount(1)
-  await expect(window.locator('.editor-form').getByLabel('Section title “Skills & tools”')).toHaveValue('Skills & tools')
-  const picker = window.locator('.editor-form').getByRole('radiogroup', { name: 'Template' })
+  await expect.poll(async () => (await savedCv()).sections.map((section) => section.title)).toContain('Skills & tools')
+  // Kursor w tytule zaznacza sekcję w Inspektorze – Template jest w panelu „Dokument”.
+  await backToDocument().click()
+  const picker = inspectorTemplates()
   await picker.locator('label', { has: window.getByRole('radio', { name: 'Modern' }) }).click()
   await expect(window.locator('.preview .cv.cv-template-modern')).toHaveCount(1)
   await clickAtCharacter(titleField('Skills & tools'), 0)
@@ -459,12 +488,12 @@ test('the summary and the section titles are edited on the page in every place a
   // Modern pokazuje nowe linie w podsumowaniu: Enter wstawia nową linię.
   await clickAtCharacter(pageField('Summary'), 6)
   await window.keyboard.press('Enter')
-  await expect(formField('Summary')).toHaveValue(/^Hello\.\n Procurement specialist/)
+  await expect.poll(async () => (await savedCv()).header.summary).toMatch(/^Hello\.\n Procurement specialist/)
   // Enter na końcu pola: kursor w nowej, pustej linii – pisanie trafia za nową linię.
   await window.keyboard.press('Meta+ArrowDown')
   await window.keyboard.press('Enter')
   await window.keyboard.type('Next.')
-  await expect(formField('Summary')).toHaveValue(/supply running smoothly\.\nNext\.$/)
+  await expect.poll(async () => (await savedCv()).header.summary).toMatch(/supply running smoothly\.\nNext\.$/)
 })
 
 test('a cleared section title keeps its field with a placeholder while it has the focus and leaves the page after it; the pages then split as in Preview mode', async () => {
@@ -478,16 +507,16 @@ test('a cleared section title keeps its field with a placeholder while it has th
   await expect(empty).toBeFocused()
   await expect(empty).toHaveText('')
   expect(await placeholderOf(empty)).toBe('"Education"')
-  await expect(window.locator('.editor-form .form-section-title-input[placeholder="Education"]')).toHaveValue('')
+  await expect.poll(async () => (await savedCv()).sections.find((section) => section.type === 'education')?.title).toBe('')
   await window.keyboard.type('Studies')
   await expect(titleField('Studies')).toBeFocused()
-  await expect(window.locator('.editor-form').getByLabel('Section title “Studies”')).toHaveValue('Studies')
+  await expect.poll(async () => (await savedCv()).sections.find((section) => section.type === 'education')?.title).toBe('Studies')
 
   // Pusty tytuł bez fokusu znika ze strony (zostaje w danych), a strony dzielą się jak w Preview mode.
   await window.keyboard.press('Meta+a')
   await window.keyboard.press('Backspace')
   await expect(window.locator('.preview .cv-page .cv-section-title')).toHaveCount(4)
-  await formField('Full name').focus()
+  await clickAtCharacter(pageField('Full name'), 0)
   await expect(window.locator('.preview .cv-page .cv-section-title')).toHaveCount(3)
   const edit = await pageSplit()
   await window.keyboard.press('Meta+Shift+P')
@@ -496,10 +525,13 @@ test('a cleared section title keeps its field with a placeholder while it has th
 })
 
 test('page fields keep the white space and wrapping of the document: a Classic summary with line breaks and double spaces has the same lines in Edit mode as in Preview mode', async () => {
+  // Nowa linia i podwójne spacje zapisane w CV (w Classic Enter w podsumowaniu nie łamie linii).
+  await changeSavedCv((cv) => {
+    cv.header.summary = 'First line.\nSecond  line with  double spaces and a sentence long enough to wrap onto the next line of the page.'
+  })
   await openFirstCv()
   const preview = window.locator('.preview')
   await preview.getByRole('button', { name: '100%' }).click()
-  await formField('Summary').fill('First line.\nSecond  line with  double spaces and a sentence long enough to wrap onto the next line of the page.')
   const summary = preview.locator('.cv-page .cv-summary')
   await expect(pageField('Summary')).toHaveCount(1)
   const inEditMode = (await summary.boundingBox())!
@@ -519,8 +551,10 @@ test('the caret in a section title survives the title moving to another page, an
   await preview.getByRole('button', { name: 'Zoom out' }).click()
   await expect(preview.locator('.preview-zoom-value')).toHaveText('50%')
 
-  // Długie podsumowanie przenosi pierwszą sekcję na drugą stronę.
-  await formField('Summary').fill('Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(70))
+  // Długie podsumowanie (wklejone na stronie jednym krokiem) przenosi pierwszą sekcję na drugą stronę.
+  await clickAtCharacter(pageField('Summary'), 0)
+  await window.keyboard.press('Meta+a')
+  await window.keyboard.insertText('Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(70))
   const title = titleField('Work experience')
   await expect.poll(() => pageIndexOf(title)).toBe(1)
   await clickAtCharacter(title, 4)
@@ -529,7 +563,7 @@ test('the caret in a section title survives the title moving to another page, an
   // Cofnięcie (z kursorem w tytule) zmienia podział stron: tytuł jest nowym węzłem na pierwszej stronie, a kursor
   // zostaje w tym samym miejscu tytułu.
   await window.keyboard.press('Meta+z')
-  await expect(formField('Summary')).not.toHaveValue(/Lorem/)
+  await expect(pageField('Summary')).not.toHaveText(/Lorem/)
   await expect.poll(() => pageIndexOf(title)).toBe(0)
   await expect(title).toBeFocused()
   await expect.poll(caret).toEqual({ key: 'section:experience:title', offset: 4, collapsed: true })
@@ -558,7 +592,7 @@ test('a page field takes only plain text: pasting rich text pastes its text, one
   await window.keyboard.press('Meta+v')
   await expect(name).toHaveText('Anna Maria Nowak')
   await expect(name.locator('*')).toHaveCount(0)
-  await expect(formField('Full name')).toHaveValue('Anna Maria Nowak')
+  await expect.poll(async () => (await savedCv()).header.fullName).toBe('Anna Maria Nowak')
   await expect.poll(caret).toEqual({ key: 'header:fullName', offset: 16, collapsed: true })
 
   // ⌘B nie formatuje; Edit → Undo z menu cofa w historii edytora (jeden krok wklejenia).
@@ -567,7 +601,7 @@ test('a page field takes only plain text: pasting rich text pastes its text, one
   await expect(name.locator('*')).toHaveCount(0)
   await clickMenuItem('Edit', 'Undo')
   await expect(name).toHaveText('Jane Example')
-  await expect(formField('Full name')).toHaveValue('Jane Example')
+  await expect.poll(async () => (await savedCv()).header.fullName).toBe('Jane Example')
 })
 
 test('composing text with an input method changes the document only when the composition ends', async () => {
@@ -579,9 +613,11 @@ test('composing text with an input method changes the document only when the com
   await expect(name).toHaveText('Janeé Example')
   await cdp.send('Input.imeSetComposition', { text: 'éè', selectionStart: 2, selectionEnd: 2 })
   await expect(name).toHaveText('Janeéè Example')
-  await expect(formField('Full name')).toHaveValue('Jane Example')
+  // Dokument bez zmiany w trakcie kompozycji: nie ma czego cofnąć.
+  await expect(window.locator('.toolbar').getByRole('button', { name: 'Undo', exact: true })).toBeDisabled()
   await cdp.send('Input.insertText', { text: 'éè' })
-  await expect(formField('Full name')).toHaveValue('Janeéè Example')
+  await expect(window.locator('.toolbar').getByRole('button', { name: 'Undo', exact: true })).toBeEnabled()
+  await expect.poll(async () => (await savedCv()).header.fullName).toBe('Janeéè Example')
   await expect(name).toHaveText('Janeéè Example')
   await expect.poll(caret).toEqual({ key: 'header:fullName', offset: 6, collapsed: true })
 })
@@ -741,7 +777,7 @@ for (const template of ['Classic', 'Modern', 'Bold'] as const) {
   test(`page fields: every field of the Sample CV in the ${template} template is edited on the page (Page fields, date and photo popovers), and the contacts, section titles and entries have their handles`, async () => {
     await openFirstCv()
     const preview = window.locator('.preview')
-    const picker = window.locator('.editor-form').getByRole('radiogroup', { name: 'Template' })
+    const picker = inspectorTemplates()
     await picker.locator('label', { has: window.getByRole('radio', { name: template }) }).click()
     await expect(preview.locator(`.cv.cv-template-${template.toLowerCase()}`)).toHaveCount(1)
     await enableConsent('I agree to the processing of my personal data.')
@@ -852,12 +888,18 @@ const sampleContacts = [
   { label: 'City', value: 'Manchester' }
 ]
 
-// Klauzula zgody w formularzu: włączona, z treścią (Sample CV po angielsku jej nie ma).
+// Klauzula zgody włączona w Inspektorze („Show on CV” na liście „CV elements”) i wpisana na stronie („Edit on the page”
+// w panelu klauzuli) – Sample CV po angielsku jej nie ma. Potem Escape (fokus na panelu stron) i panel „Dokument”.
 async function enableConsent(text: string) {
-  const form = window.locator('.editor-form')
-  await form.getByLabel('Show the clause at the bottom of the last page').check()
-  await form.getByLabel('Text in this CV').fill(text)
+  await showDocumentPanel()
+  await elementSwitch('Consent clause').check()
+  await elementButton('Consent clause').click()
+  await inspector().getByRole('button', { name: 'Edit on the page', exact: true }).click()
+  await expect(consentField()).toBeFocused()
+  await window.keyboard.insertText(text)
   await expect(window.locator('.preview .cv-page .cv-consent')).toHaveText(text)
+  await window.keyboard.press('Escape')
+  await showDocumentPanel()
 }
 
 // ---------- Pomocniki: przeciąganie ----------
@@ -883,9 +925,8 @@ const bulletField = (number: number, role = positions[0]) => pageField(`Bullet $
 const roleField = (role: string) => pageField(`Job title – Position “${role}”`)
 const itemField = (number: number, list = 'Languages') => pageField(`Item ${number} – List “${list}”`)
 
-test('the text of positions, education entries and lists is edited on the page: typing changes the page, the form and the PDF, and Cmd+Z undoes it in the same steps as the form', async () => {
+test('the text of positions, education entries and lists is edited on the page: typing changes the page, the saved CV and the PDF, and Cmd+Z undoes it in steps', async () => {
   await openFirstCv()
-  const form = window.locator('.editor-form')
   const e2 = window.locator('.preview .cv-pages [data-block-id="e2"]')
 
   // Firma w linii „firma – miejscowość”: klik stawia kursor w klikniętym znaku pola.
@@ -895,9 +936,11 @@ test('the text of positions, education entries and lists is edited on the page: 
   await expect.poll(caret).toEqual({ key: 'experience:e2:company', offset: 7, collapsed: true })
   await window.keyboard.type(' Global')
   await expect(e2.locator('.cv-company')).toHaveText('Example Global Trading plc – Leeds')
-  await expect(form.getByLabel('Company', { exact: true }).nth(1)).toHaveValue('Example Global Trading plc')
-  // Ten sam klucz łączenia kroków co pole formularza: pisanie na stronie i zaraz potem w formularzu to jeden krok.
-  await form.getByLabel('Company', { exact: true }).nth(1).focus()
+  await expect.poll(async () => (await savedPositions())[1]!.company).toBe('Example Global Trading plc')
+  // Pisanie w tym samym polu po wyjściu z niego i powrocie to jeden krok cofania (klucz łączenia kroków pola).
+  await window.keyboard.press('Escape')
+  await clickAtCharacter(e2.locator('.cv-company [data-joined]'), 2)
+  await expect(company).toBeFocused()
   await window.keyboard.press('Meta+ArrowRight')
   await window.keyboard.type('!')
   await expect(e2.locator('.cv-company')).toHaveText('Example Global Trading plc! – Leeds')
@@ -908,11 +951,11 @@ test('the text of positions, education entries and lists is edited on the page: 
   await clickAtCharacter(roleField(positions[2]), 0)
   await window.keyboard.type('Senior ')
   await expect(roleField(`Senior ${positions[2]}`)).toBeFocused()
-  await expect(form.getByLabel('Job title', { exact: true }).nth(2)).toHaveValue(`Senior ${positions[2]}`)
+  await expect.poll(async () => (await savedPositions())[2]!.role).toBe(`Senior ${positions[2]}`)
   await clickAtCharacter(bulletField(1, `Senior ${positions[2]}`), 0)
   await window.keyboard.type('Daily: ')
   await expect(pageItem('Daily: Issuing purchase orders')).toHaveCount(1)
-  await expect(form.getByLabel('Bullet 1', { exact: true }).nth(2)).toHaveValue(/^Daily: Issuing purchase orders/)
+  await expect.poll(async () => (await savedPositions())[2]!.bullets[0]!.text).toMatch(/^Daily: Issuing purchase orders/)
 
   // Wykształcenie: kierunek w linii „poziom, kierunek, uczelnia” (Classic – jeden napis).
   const education = window.locator('.preview .cv-pages [data-block-id="ed2"] .cv-page-joined')
@@ -920,16 +963,16 @@ test('the text of positions, education entries and lists is edited on the page: 
   await expect.poll(caret).toEqual({ key: 'education:ed2:field', offset: 3, collapsed: true })
   await window.keyboard.type('X')
   await expect(pageField('Field of study – Education “Master’s degree, LogXistics”')).toHaveText('LogXistics')
-  await expect(form.getByLabel('Field of study', { exact: true }).nth(1)).toHaveValue('LogXistics')
+  await expect.poll(async () => (await savedEducation())[1]!.field).toBe('LogXistics')
   await window.keyboard.press('Meta+z')
-  await expect(form.getByLabel('Field of study', { exact: true }).nth(1)).toHaveValue('Logistics')
+  await expect.poll(async () => (await savedEducation())[1]!.field).toBe('Logistics')
 
   // Element listy.
   await clickAtCharacter(itemField(2), 0)
   await window.keyboard.press('Meta+a')
   await window.keyboard.type('French – A1')
   await expect(pageItem('French – A1')).toHaveCount(1)
-  await expect(form.getByLabel('Item 2', { exact: true }).nth(1)).toHaveValue('French – A1')
+  await expect.poll(() => savedListItems('languages')).toContain('French – A1')
 
   const pdfPath = join(outputDir, 'cv.pdf')
   await stubSaveDialog(pdfPath)
@@ -943,7 +986,6 @@ test('the text of positions, education entries and lists is edited on the page: 
 
 test('Enter splits a bullet at the caret, Backspace at its start joins it back and removes an empty one, Delete at its end joins the next one, Alt+Shift+arrows move it; each is one undo step', async () => {
   await openFirstCv()
-  const form = window.locator('.editor-form')
   const third = 'Preparing and analysing requests for quotation and bid comparisons.'
   const fourth = 'Introducing quarterly supplier reviews that cut delivery times by 15%.'
   await clickAtCharacter(bulletField(3), 26)
@@ -952,7 +994,7 @@ test('Enter splits a bullet at the caret, Backspace at its start joins it back a
   await expect(bulletField(4)).toHaveText('quests for quotation and bid comparisons.')
   await expect(bulletField(4)).toBeFocused()
   await expect.poll(caret).toEqual(expect.objectContaining({ offset: 0, collapsed: true }))
-  await expect(form.getByLabel('Bullet 4', { exact: true }).first()).toHaveValue('quests for quotation and bid comparisons.')
+  await expect.poll(async () => (await savedPositions())[0]!.bullets[3]!.text).toBe('quests for quotation and bid comparisons.')
   // Czytnik ekranu słyszy każdą zmianę struktury (W22).
   await expect(announcement()).toHaveText('New bullet 4.')
 
@@ -1007,7 +1049,7 @@ test('Enter splits a bullet at the caret, Backspace at its start joins it back a
   await expect(bulletField(2)).toBeFocused()
   await expect(announcement()).toHaveText('Moved bullet 3 to position 2 of 8.')
   await expect.poll(caret).toEqual({ key: 'experience:e1:bullet:e1-b3', offset: 2, collapsed: true })
-  await expect(form.getByLabel('Bullet 2', { exact: true }).first()).toHaveValue(third)
+  await expect.poll(async () => (await savedPositions())[0]!.bullets[1]!.text).toBe(third)
   await window.keyboard.press('Meta+z')
   await expect(bulletField(3)).toHaveText(third)
 })
@@ -1037,7 +1079,6 @@ test('Enter at the end of the last bullet on a page puts the caret in the new bu
 
 test('list items split, join and move like bullets; pasting several lines into a bullet or an item makes one element per line in one undo step', async () => {
   await openFirstCv()
-  const form = window.locator('.editor-form')
   await clickAtCharacter(itemField(2), 3)
   await window.keyboard.press('Meta+ArrowRight')
   await window.keyboard.press('Enter')
@@ -1045,7 +1086,7 @@ test('list items split, join and move like bullets; pasting several lines into a
   expect(await placeholderOf(itemField(3))).toBe('"Item 3"')
   await window.keyboard.type('French – A1')
   await expect(pageItem('French – A1')).toHaveCount(1)
-  await expect(form.getByLabel('Item 3', { exact: true }).nth(1)).toHaveValue('French – A1')
+  await expect.poll(async () => (await savedListItems('languages'))[2]).toBe('French – A1')
   await window.keyboard.press('Alt+Shift+ArrowUp')
   await expect(itemField(2)).toHaveText('French – A1')
   await expect(itemField(2)).toBeFocused()
@@ -1171,7 +1212,7 @@ test('a cleared field of an entry keeps its place with a placeholder, and the em
   await expect(role).toBeFocused()
   await expect(role).toHaveText('')
   expect(await placeholderOf(role)).toBe('"Job title"')
-  await expect(window.locator('.editor-form').getByLabel('Job title', { exact: true }).nth(1)).toHaveValue('')
+  await expect.poll(async () => (await savedPositions())[1]!.role).toBe('')
   // Pusta miejscowość: jej pole z placeholderem i separator „ – ” w aktywnym wpisie.
   await window.keyboard.press('ArrowDown')
   await window.keyboard.press('Meta+ArrowRight')
@@ -1243,10 +1284,10 @@ test('“Remove position” and “Remove education” in the handle menu remove
   await expect(menu.getByRole('separator')).toHaveCount(1)
   await menu.getByRole('menuitem', { name: 'Remove position' }).click()
   await expect.poll(positionNames).toEqual([positions[0], ...positions.slice(2)])
-  await expect(window.locator('.editor-form').getByLabel('Job title', { exact: true })).toHaveCount(3)
+  await expect.poll(async () => (await savedPositions()).map((item) => item.role)).toEqual([positions[0], ...positions.slice(2)])
   await expect(removed).toBeVisible()
-  // Komunikat pływa w lewym dolnym rogu panelu stron, nie w kolumnie formularza.
-  await expect(window.locator('.editor-form').getByRole('status').filter({ hasText: 'Removed.' })).toHaveCount(0)
+  // Komunikat pływa w lewym dolnym rogu panelu stron, nie w Inspektorze.
+  await expect(inspector().getByRole('status').filter({ hasText: 'Removed.' })).toHaveCount(0)
   const message = (await removed.locator('.removal-message-content').boundingBox())!
   const pages = (await preview.boundingBox())!
   expect(message.x).toBeGreaterThanOrEqual(pages.x)
@@ -1286,7 +1327,6 @@ const dateToken = (name: string) => window.locator('.preview .cv-pages').getByRo
 
 test('the dates of entries change in a date popover at the date on the page, with the mouse and from the keyboard; reversed dates are marked; each change is one undo step', async () => {
   await openFirstCv()
-  const form = window.locator('.editor-form')
   const warning = 'The end date is earlier than the start date.'
   const specialist = 'Position “Procurement Specialist”'
   const dates = entryDate('e2')
@@ -1302,10 +1342,10 @@ test('the dates of entries change in a date popover at the date on the page, wit
   await expect(endToken).toHaveAttribute('aria-expanded', 'true')
   const [popoverBox, tokenBox] = [(await end.boundingBox())!, (await endToken.boundingBox())!]
   expect(popoverBox.y >= tokenBox.y + tokenBox.height || popoverBox.y + popoverBox.height <= tokenBox.y).toBe(true)
-  // Zmiana widać od razu – na stronie i w formularzu; Enter zamyka i wraca na żeton.
+  // Zmiana widać od razu na stronie i trafia do CV; Enter zamyka i wraca na żeton.
   await to.fill('2023-05')
   await expect(dates).toHaveText('02.2019 – 05.2023')
-  await expect(form.getByLabel('To', { exact: true }).nth(1)).toHaveValue('2023-05')
+  await expect.poll(async () => (await savedPositions())[1]!.end).toEqual({ year: 2023, month: 5 })
   await to.press('Enter')
   await expect(end).toHaveCount(0)
   await expect(endToken).toBeFocused()
@@ -1344,7 +1384,7 @@ test('the dates of entries change in a date popover at the date on the page, wit
   // „Clear” usuwa datę (pusta data wpisu z fokusem – żeton z placeholderem); ostrzeżenia już nie ma.
   await window.keyboard.press('Enter')
   await start.getByRole('button', { name: 'Clear' }).click()
-  await expect(form.getByLabel('From', { exact: true }).nth(1)).toHaveValue('')
+  await expect.poll(async () => (await savedPositions())[1]!.start).toBeNull()
   await expect(window.locator('.edit-layer .edit-date-warning')).toHaveCount(0)
   await expect(start.getByText(warning)).toHaveCount(0)
   await window.keyboard.press('Escape')
@@ -1373,7 +1413,6 @@ test('the dates of entries change in a date popover at the date on the page, wit
 
 test('Cmd+Z after adding a position undoes the typing and then the adding; the focus then goes to a safe place', async () => {
   await openFirstCv()
-  const form = window.locator('.editor-form')
   await handle('section “Work experience”').click()
   await blockMenu('section “Work experience”').getByRole('menuitem', { name: 'Add position' }).click()
   await expect(roleField('New position')).toBeFocused()
@@ -1389,7 +1428,7 @@ test('Cmd+Z after adding a position undoes the typing and then the adding; the f
   // sekcji, na „‹ Document”.
   await window.keyboard.press('Meta+z')
   await expect(roleField('New position')).toHaveCount(0)
-  await expect(form.getByLabel('Job title')).toHaveCount(4)
+  await expect.poll(async () => (await savedPositions()).length).toBe(4)
   await expect(panelTitle()).toHaveText('Work experience')
   await expect(backToDocument()).toBeFocused()
   await expect(window.getByRole('dialog')).toHaveCount(0)
@@ -1546,7 +1585,7 @@ test('contacts are edited on the page: a Classic contact is one “label: value�
   await openFirstCv()
   const contacts = window.locator('.preview .cv-page .cv-contact > *')
   const email = contacts.nth(1)
-  const formValues = window.locator('.editor-form').getByLabel(/^Contact value \d$/)
+  const savedContactCount = async () => (await savedCv()).header.contacts.length
   await expect(email).toHaveText('Email: jane.example@example.com')
   await expect(email.locator('[data-joined]')).toHaveCount(1)
   await expect(window.getByRole('dialog')).toHaveCount(0)
@@ -1559,12 +1598,12 @@ test('contacts are edited on the page: a Classic contact is one “label: value�
   await expect(labelField(1)).toHaveText('Phone')
   await expect(email).toHaveText('Email: jane.example@example.com')
 
-  // Pisanie zmienia stronę i formularz (te same pola).
+  // Pisanie zmienia stronę i zapisane CV.
   await clickAtCharacter(value2, 'jane.example@example.com'.length - 1)
   await window.keyboard.press('ArrowRight')
   await window.keyboard.type('.uk')
   await expect(email).toHaveText('Email: jane.example@example.com.uk')
-  await expect(formField('Contact value 2')).toHaveValue('jane.example@example.com.uk')
+  await expect.poll(async () => (await savedCv()).header.contacts[1]?.value).toBe('jane.example@example.com.uk')
 
   // Enter w wartości: nowy kontakt za nim, kursor w jego pustej etykiecie (placeholdery).
   await window.keyboard.press('Enter')
@@ -1574,7 +1613,7 @@ test('contacts are edited on the page: a Classic contact is one “label: value�
   expect(await placeholderOf(label3)).toBe('"Label"')
   expect(await placeholderOf(pageField('Contact value 3'))).toBe('"Value"')
   await expect(contacts).toHaveCount(5)
-  await expect(formValues).toHaveCount(5)
+  await expect.poll(savedContactCount).toBe(5)
   await expect(announcement()).toHaveText('New contact 3.')
   await window.keyboard.type('GitHub')
   // Enter w etykiecie – do wartości.
@@ -1582,7 +1621,7 @@ test('contacts are edited on the page: a Classic contact is one “label: value�
   await expect(pageField('Contact value 3')).toBeFocused()
   await window.keyboard.type('github.com/jane-example')
   await expect(contacts.nth(2)).toHaveText('GitHub: github.com/jane-example')
-  await expect(formField('Contact value 3')).toHaveValue('github.com/jane-example')
+  await expect.poll(async () => (await savedCv()).header.contacts[2]?.value).toBe('github.com/jane-example')
 
   // Cofanie: wartość, etykieta i dodanie – każde jednym krokiem.
   await window.keyboard.press('Meta+z')
@@ -1590,7 +1629,7 @@ test('contacts are edited on the page: a Classic contact is one “label: value�
   await window.keyboard.press('Meta+z')
   await expect(labelField(3)).toHaveText('')
   await window.keyboard.press('Meta+z')
-  await expect(formValues).toHaveCount(4)
+  await expect.poll(savedContactCount).toBe(4)
   await expect(contacts).toHaveCount(4)
 
   // Backspace w pustym kontakcie usuwa go, kursor na końcu poprzedniej wartości; cofnięcie przywraca go jednym krokiem.
@@ -1600,25 +1639,25 @@ test('contacts are edited on the page: a Classic contact is one “label: value�
   await window.keyboard.press('ArrowRight')
   await window.keyboard.press('Enter')
   await expect(labelField(3)).toBeFocused()
-  await expect(formValues).toHaveCount(5)
+  await expect.poll(savedContactCount).toBe(5)
   await window.keyboard.press('Backspace')
-  await expect(formValues).toHaveCount(4)
+  await expect.poll(savedContactCount).toBe(4)
   await expect.poll(caret).toEqual({ key: 'contact:c2:value', offset: 'jane.example@example.com.uk'.length, collapsed: true })
   await expect(announcement()).toHaveText('Removed contact 3.')
   await window.keyboard.press('Meta+z')
-  await expect(formValues).toHaveCount(5)
+  await expect.poll(savedContactCount).toBe(5)
 
   // Po wyjściu z kontaktów pusty kontakt znika ze strony (zostaje w danych), a linie są znowu jednym napisem.
   await clickAtCharacter(pageField('Full name'), 1)
   await expect(contacts).toHaveCount(4)
   await expect(email.locator('[data-joined]')).toHaveCount(1)
-  await expect(formValues).toHaveCount(5)
+  await expect.poll(savedContactCount).toBe(5)
 })
 
 test('the contacts handle menu removes a contact, named by its label or else its value: “Removed.” with Undo, the caret goes to the next contact or else the previous one; each removal is one undo step', async () => {
   await openFirstCv()
   const contacts = window.locator('.preview .cv-page .cv-contact > *')
-  const formValues = window.locator('.editor-form').getByLabel(/^Contact value \d$/)
+  const savedContactCount = async () => (await savedCv()).header.contacts.length
   const removed = window.getByRole('status').filter({ hasText: 'Removed.' })
   const menu = blockMenu('contacts')
 
@@ -1633,30 +1672,34 @@ test('the contacts handle menu removes a contact, named by its label or else its
   ])
   await expect(menu.getByRole('separator')).toHaveCount(1)
 
-  // Środkowy kontakt znika ze strony i z formularza, kursor w następnym kontakcie.
+  // Środkowy kontakt znika ze strony i z CV, kursor w następnym kontakcie.
   await menu.getByRole('menuitem', { name: 'Remove contact: Email' }).click()
   await expect(contacts).toHaveText(['Phone: +44 7700 900000', 'LinkedIn: linkedin.com/in/jane-example', 'City: Manchester'])
-  await expect(formValues).toHaveCount(3)
+  await expect.poll(savedContactCount).toBe(3)
   await expect(removed).toBeVisible()
   await expect.poll(async () => (await caret())?.key).toBe('contact:c3:value')
 
   // „Undo” przywraca kontakt na jego miejscu z kursorem w nim.
   await removed.getByRole('button', { name: 'Undo' }).click()
-  await expect(formValues).toHaveCount(4)
+  await expect.poll(savedContactCount).toBe(4)
   await expect(contacts.nth(1)).toHaveText('Email: jane.example@example.com')
   await expect.poll(async () => (await caret())?.key).toBe('contact:c2:value')
   await expect(removed).toHaveCount(0)
 
   // Kontakt bez etykiety ma w menu swoją wartość; usunięcie ostatniego – kursor w poprzednim; Cmd+Z cofa jednym krokiem.
-  await formField('Contact label 4').fill('')
+  await clickAtCharacter(labelField(4), 1)
+  await expect(labelField(4)).toBeFocused()
+  await window.keyboard.press('Meta+a')
+  await window.keyboard.press('Backspace')
+  await expect.poll(async () => (await savedCv()).header.contacts[3]?.label).toBe('')
   await handle('contacts').click()
   await expect(menu.getByRole('menuitem').last()).toHaveText('Remove contact: Manchester')
   await menu.getByRole('menuitem', { name: 'Remove contact: Manchester' }).click()
-  await expect(formValues).toHaveCount(3)
+  await expect.poll(savedContactCount).toBe(3)
   await expect.poll(async () => (await caret())?.key).toBe('contact:c3:value')
   await window.keyboard.press('Meta+z')
-  await expect(formValues).toHaveCount(4)
-  await expect(formField('Contact value 4')).toHaveValue('Manchester')
+  await expect.poll(savedContactCount).toBe(4)
+  await expect.poll(async () => (await savedCv()).header.contacts[3]?.value).toBe('Manchester')
 })
 
 test('Alt+Shift+arrows in a contact label or value move the contact; the caret stays in the field, at the end the keys do nothing; each move is one undo step', async () => {
@@ -1674,7 +1717,7 @@ test('Alt+Shift+arrows in a contact label or value move the contact; the caret s
   await expect(labelField(2)).toHaveText('LinkedIn')
   await expect(announcement()).toHaveText('Moved contact 2 to position 3 of 4.')
   await expect.poll(caret).toEqual({ key: 'contact:c2:value', offset: 'janex'.length, collapsed: true })
-  await expect(formField('Contact value 3')).toHaveValue('janex.example@example.com')
+  await expect.poll(async () => (await savedCv()).header.contacts[2]?.value).toBe('janex.example@example.com')
 
   // ⌥⇧↑ w etykiecie – wyżej; na górze listy – nic.
   await window.keyboard.press('Meta+ArrowLeft')
@@ -1730,7 +1773,7 @@ test('the label of a contact on the page suggests the usual labels in a list und
   await expect(label5).toBeFocused()
   await expect(list).toHaveCount(0)
   await expect(label5).toHaveAttribute('aria-expanded', 'false')
-  await expect(formField('Contact label 5')).toHaveValue('LinkedIn')
+  await expect.poll(async () => (await savedCv()).header.contacts[4]?.label).toBe('LinkedIn')
 
   // Wybór to osobny krok cofania.
   await window.keyboard.press('Meta+z')
@@ -1767,18 +1810,17 @@ test('the label of a contact on the page suggests the usual labels in a list und
 test('the consent clause is edited on the page; its toolbar saves the text as a new clause, applies and restores a library clause and hides the clause; each change is one undo step', async () => {
   await openFirstCv()
   await enableConsent('I agree to the processing of my personal data.')
-  const form = window.locator('.editor-form')
-  const formText = form.getByLabel('Text in this CV')
+  const savedConsent = async () => (await savedCv()).consent
   const clause = consentField()
   const toolbar = consentToolbar()
   const library = toolbar.getByLabel('Clause from the library')
 
-  // Pisanie i Enter (klauzula pokazuje nowe linie we wszystkich szablonach) zmieniają stronę, formularz i PDF.
+  // Pisanie i Enter (klauzula pokazuje nowe linie we wszystkich szablonach) zmieniają stronę, zapisane CV i PDF.
   await clickAtCharacter(clause, 'I agree to the processing of my personal data'.length)
   await window.keyboard.press('ArrowRight')
   await window.keyboard.press('Enter')
   await window.keyboard.type('Second line.')
-  await expect(formText).toHaveValue('I agree to the processing of my personal data.\nSecond line.')
+  await expect.poll(async () => (await savedConsent()).text).toBe('I agree to the processing of my personal data.\nSecond line.')
   const pdfPath = join(outputDir, 'clause.pdf')
   await stubSaveDialog(pdfPath)
   await window.getByRole('button', { name: 'Export to PDF' }).click()
@@ -1804,14 +1846,22 @@ test('the consent clause is edited on the page; its toolbar saves the text as a 
   await window.keyboard.press('Enter')
   await expect(clause).toBeFocused()
   await expect(library.locator('option:checked')).toHaveText('Recruitment')
-  await expect(form.getByLabel('Clause from the library').locator('option:checked')).toHaveText('Recruitment')
+  // W CV – klauzula z biblioteki „Recruitment”.
+  const clauses = async () =>
+    (JSON.parse(await readFile(join(outputDir, 'user-data', 'settings.json'), 'utf8')) as { clauses: { id: string; name: string }[] }).clauses
+  await expect
+    .poll(async () => {
+      const { clauseId } = await savedConsent()
+      return (await clauses()).find((libraryClause) => libraryClause.id === clauseId)?.name
+    })
+    .toBe('Recruitment')
 
   // Poprawka w tekście – „Restore from library” przywraca treść z biblioteki.
   await window.keyboard.type('Dear Sir. ')
   const restore = toolbar.getByRole('button', { name: 'Restore from library' })
   await expect(restore).toBeVisible()
   await restore.click()
-  await expect(formText).toHaveValue('I agree to the processing of my personal data.\nSecond line.')
+  await expect.poll(async () => (await savedConsent()).text).toBe('I agree to the processing of my personal data.\nSecond line.')
   await expect(restore).toHaveCount(0)
   await expect(clause).toBeFocused()
 
@@ -1823,20 +1873,20 @@ test('the consent clause is edited on the page; its toolbar saves the text as a 
   await window.keyboard.press('Enter')
   await expect(library.locator('option:checked')).toHaveText('Short')
   await library.selectOption({ label: 'Recruitment' })
-  await expect(formText).toHaveValue('I agree to the processing of my personal data.\nSecond line.')
+  await expect.poll(async () => (await savedConsent()).text).toBe('I agree to the processing of my personal data.\nSecond line.')
   await expect(clause).toHaveText(/^I agree to the processing of my personal data\.\s*Second line\.$/)
   await clickAtCharacter(clause, 1)
   await window.keyboard.press('Meta+z')
-  await expect(formText).toHaveValue('Short clause.')
+  await expect.poll(async () => (await savedConsent()).text).toBe('Short clause.')
 
   // „Hide clause”: klauzula znika ze strony (zostaje w CV), pasek też; cofnięcie ją przywraca.
   await toolbar.getByRole('button', { name: 'Hide clause' }).click()
   await expect(window.locator('.preview .cv-page .cv-consent')).toHaveCount(0)
   await expect(toolbar).toHaveCount(0)
-  await expect(form.getByLabel('Show the clause at the bottom of the last page')).not.toBeChecked()
+  await expect.poll(async () => (await savedConsent()).enabled).toBe(false)
   await window.keyboard.press('Meta+z')
   await expect(clause).toHaveText('Short clause.')
-  await expect(form.getByLabel('Show the clause at the bottom of the last page')).toBeChecked()
+  await expect.poll(async () => (await savedConsent()).enabled).toBe(true)
 })
 
 // ---------- Inspector: panel „Dokument” z CV design ----------
@@ -1863,7 +1913,7 @@ async function pdfFillColors(path: string): Promise<string[]> {
 }
 
 test('the Inspector beside the pages shows the Document panel with the Template, Style and Language groups in both modes, and the toolbar has no CV design button', async () => {
-  await openFirstCvWithPages()
+  await openFirstCv()
   await expect(window.locator('.toolbar').getByRole('button', { name: 'CV design' })).toHaveCount(0)
   await expect(window.getByRole('dialog', { name: 'CV design' })).toHaveCount(0)
 
@@ -1896,7 +1946,7 @@ test('the Inspector beside the pages shows the Document panel with the Template,
 })
 
 test('Inspector groups collapse and stay collapsed when switching modes and reopening a CV', async () => {
-  await openFirstCvWithPages()
+  await openFirstCv()
   await inspectorGroup('Style').click()
   await expect(inspectorGroup('Style')).toHaveAttribute('aria-expanded', 'false')
   await expect(fontCards()).toBeHidden()
@@ -1914,7 +1964,7 @@ test('Inspector groups collapse and stay collapsed when switching modes and reop
   await expect(inspectorGroup('Language')).toHaveAttribute('aria-expanded', 'false')
 
   await window.getByRole('button', { name: '← CV library' }).click()
-  await openFirstCvWithPages()
+  await openFirstCv()
   await expect(inspectorGroup('Style')).toHaveAttribute('aria-expanded', 'false')
   await expect(inspectorGroup('Language')).toHaveAttribute('aria-expanded', 'false')
   await expect(inspectorGroup('Template')).toHaveAttribute('aria-expanded', 'true')
@@ -1923,7 +1973,7 @@ test('Inspector groups collapse and stay collapsed when switching modes and reop
 })
 
 test('changing the Template, the accent colour (swatch and custom), the font and the CV language in the Inspector changes the pages and the PDF at once, and Cmd+Z undoes each in one step', async () => {
-  await openFirstCvWithPages()
+  await openFirstCv()
   const preview = window.locator('.preview')
 
   // Kolor akcentu (w Classic imię jest w kolorze akcentu): próbka, potem własny kolor.
@@ -1993,7 +2043,7 @@ test('the Inspector follows the light and the dark appearance, while its Templat
   ] as const) {
     await app.close()
     await launch({ appearance })
-    await openFirstCvWithPages()
+    await openFirstCv()
     const panel = inspector()
     await expect(panel).toHaveCSS('background-color', panelBackground)
     await expect(panel).toHaveCSS('color', text)
@@ -2039,8 +2089,8 @@ test('the handle of a section title shows on hover and moves the section from it
   await expect.poll(sectionTitles).toEqual(['Education', 'Work experience', 'Skills', 'Languages'])
   await expect(education).toBeFocused()
   await expect(announcement()).toHaveText('Moved section “Education” to position 1 of 4.')
-  // Ten sam porządek w CV form.
-  await expect(window.locator('.editor-form .form-section[aria-label]').first()).toHaveAttribute('aria-label', 'Education')
+  // Ten sam porządek w zapisanym CV.
+  await expect.poll(async () => (await savedCv()).sections[0]!.id).toBe('education')
 
   await window.keyboard.press('Meta+z')
   await expect.poll(sectionTitles).toEqual(['Work experience', 'Education', 'Skills', 'Languages'])
@@ -2052,6 +2102,10 @@ test('the handle of a section title shows on hover and moves the section from it
   await expect(announcement()).toHaveText('Moved section “Education” to position 3 of 4.')
   await window.keyboard.press('Alt+Shift+ArrowDown')
   await expect.poll(sectionTitles).toEqual(['Work experience', 'Skills', 'Languages', 'Education'])
+  await expect(education).toBeFocused()
+  // Uchwyt stoi już na stronie tytułu sekcji (po nowym pomiarze stron) – inaczej Enter mógłby otworzyć menu w starym
+  // węźle uchwytu, który zaraz znika.
+  await expect.poll(async () => handleBox('section “Education”').getAttribute('data-page')).toBe(String(await pageIndexOf(titleField('Education'))))
   await expect(education).toBeFocused()
   // Na końcu nic się nie dzieje, a „Move down” w menu jest wyłączone.
   await window.keyboard.press('Alt+Shift+ArrowDown')
@@ -2102,9 +2156,9 @@ test('the handle of a position moves it within its section, also to another page
   await expect.poll(third).toBe(1)
 })
 
-test('“New page before” and “Hide section” in the menu on the page work like the form checkboxes', async () => {
+test('“New page before” and “Hide section” in the menu on the page change the section and the entry in the CV', async () => {
   await openFirstCv()
-  const form = window.locator('.editor-form')
+  const skillsSaved = () => savedSection('skills')
   const skills = handle('section “Skills”')
   const skillsTitle = titleField('Skills')
   const page = await pageIndexOf(skillsTitle)
@@ -2114,7 +2168,7 @@ test('“New page before” and “Hide section” in the menu on the page work 
   await expect.poll(() => pageIndexOf(skillsTitle)).toBe(page + 1)
   // Uchwyt stoi już przy tytule na nowej stronie (warstwa mierzy strony klatkę po ich podziale).
   await expect(handleBox('section “Skills”')).toHaveAttribute('data-page', String(page + 1))
-  await expect(form.getByRole('region', { name: 'Skills' }).getByLabel('New page before this section')).toBeChecked()
+  await expect.poll(async () => (await skillsSaved()).pageBreakBefore).toBe(true)
   await expect(skills).toBeFocused()
   await window.keyboard.press('Enter')
   await expect(blockMenu('section “Skills”').getByRole('menuitemcheckbox', { name: 'New page before this section' })).toHaveAttribute(
@@ -2124,24 +2178,25 @@ test('“New page before” and “Hide section” in the menu on the page work 
   await window.keyboard.press('Escape')
   await window.keyboard.press('Meta+z')
   await expect.poll(() => pageIndexOf(skillsTitle)).toBe(page)
-  await expect(form.getByRole('region', { name: 'Skills' }).getByLabel('New page before this section')).not.toBeChecked()
+  await expect.poll(async () => (await skillsSaved()).pageBreakBefore).toBe(false)
 
-  // Wpis: nowa strona przed stanowiskiem, jak pole wyboru w CV form.
+  // Wpis: nowa strona przed stanowiskiem.
   const second = () => pageIndexOf(roleField(positions[1]))
   await expect.poll(second).toBe(0)
   await handle(`position “${positions[1]}”`).click()
   await blockMenu(`position “${positions[1]}”`).getByRole('menuitemcheckbox', { name: 'New page before this entry' }).click()
   await expect.poll(second).toBe(1)
+  await expect.poll(async () => (await savedPositions())[1]!.pageBreakBefore).toBe(true)
   await expect(handle(`position “${positions[1]}”`)).toBeFocused()
   await window.keyboard.press('Meta+z')
   await expect.poll(second).toBe(0)
 
-  // Ukrycie: sekcja znika ze stron, fokus na kolejnym fragmencie, w formularzu zaznaczone „Hide section”.
+  // Ukrycie: sekcja znika ze stron, fokus na kolejnym fragmencie, w CV sekcja ukryta.
   await skills.click()
   await blockMenu('section “Skills”').getByRole('menuitem', { name: 'Hide section' }).click()
   await expect(skillsTitle).toHaveCount(0)
   await expect(window.locator('.preview .cv-page .cv-section-title', { hasText: 'Skills' })).toHaveCount(0)
-  await expect(form.getByRole('region', { name: 'Skills' }).getByLabel('Hide section')).toBeChecked()
+  await expect.poll(async () => (await skillsSaved()).hidden).toBe(true)
   await expect(handle('section “Languages”')).toHaveCount(1)
   await expect(titleField('Languages')).toBeFocused()
   await window.keyboard.press('Meta+z')
@@ -2151,7 +2206,6 @@ test('“New page before” and “Hide section” in the menu on the page work 
 test('“Add …” in the menu of a section title adds an element with the caret in it on the page: a position in its job title, a list item in its text', async () => {
   await openFirstCv()
   await window.setViewportSize({ width: 1600, height: 1000 })
-  const form = window.locator('.editor-form')
   await handle('section “Work experience”').click()
   await blockMenu('section “Work experience”').getByRole('menuitem', { name: 'Add position' }).click()
   // Nowy, pusty wpis jest odsłonięty na stronie: kursor w stanowisku, placeholdery pól i żetony dat – bez karty.
@@ -2162,11 +2216,11 @@ test('“Add …” in the menu of a section title adds an element with the care
   expect(await placeholderOf(pageField('Company – Position “New position”'))).toBe('"Company"')
   await expect(dateToken('From – Position “New position”')).toHaveCount(1)
   await expect(window.getByRole('dialog')).toHaveCount(0)
-  await expect(form.getByLabel('Job title')).toHaveCount(5)
+  await expect.poll(async () => (await savedPositions()).length).toBe(5)
   await window.keyboard.type('Buyer')
   await expect(window.locator('.preview .cv-page .cv-role', { hasText: /^Buyer$/ })).toHaveCount(1)
   await expect(roleField('Buyer')).toBeFocused()
-  await expect(form.getByLabel('Job title').nth(4)).toHaveValue('Buyer')
+  await expect.poll(async () => (await savedPositions())[4]?.role).toBe('Buyer')
 
   // Lista: nowy, pusty element na stronie (z placeholderem), z kursorem w nim – bez karty.
   await handle('section “Skills”').click()
@@ -2180,17 +2234,17 @@ test('“Add …” in the menu of a section title adds an element with the care
   await expect(pageItem('SQL')).toHaveCount(1)
 
   // Wykształcenie dodane i zostawione puste: odsłonięte tylko, dopóki ma kursor – po wyjściu znika ze strony
-  // (zostaje w danych, jak w CV form), a strony dzielą się jak w Preview mode.
+  // (zostaje w danych), a strony dzielą się jak w Preview mode.
   const split = await pageSplit()
   await handle('section “Education”').click()
   await blockMenu('section “Education”').getByRole('menuitem', { name: 'Add education' }).click()
   const level = pageField('Level – Education “New education”')
   await expect(level).toBeFocused()
   expect(await placeholderOf(level)).toBe('"Level"')
-  await expect(form.getByLabel('Level')).toHaveCount(3)
+  await expect.poll(async () => (await savedEducation()).length).toBe(3)
   await clickAtCharacter(pageField('Full name'), 0)
   await expect(level).toHaveCount(0)
-  await expect(form.getByLabel('Level')).toHaveCount(3)
+  await expect.poll(async () => (await savedEducation()).length).toBe(3)
   await expect.poll(pageSplit).toEqual(split)
 })
 
@@ -2241,9 +2295,9 @@ test('the menu works from the keyboard alone: Shift+F10 in a field opens the men
   await expect(contactMenu.getByRole('menuitem', { name: 'Add contact' })).toBeFocused()
   await window.keyboard.press('Enter')
   await expect(labelField(5)).toBeFocused()
-  await expect(window.locator('.editor-form').getByLabel(/^Contact value \d$/)).toHaveCount(5)
+  await expect.poll(async () => (await savedCv()).header.contacts.length).toBe(5)
   await window.keyboard.press('Meta+z')
-  await expect(window.locator('.editor-form').getByLabel(/^Contact value \d$/)).toHaveCount(4)
+  await expect.poll(async () => (await savedCv()).header.contacts.length).toBe(4)
 
   const preview = window.locator('.preview')
   await preview.getByRole('button', { name: '100%' }).click()
@@ -2263,7 +2317,7 @@ test('the menu works from the keyboard alone: Shift+F10 in a field opens the men
 const fieldMenu = (name: string) => window.getByRole('menu', { name: `Actions for ${name}`, exact: true })
 
 test('a right-click or Shift+F10 in a bullet, a list item or a contact opens its menu: “Move … up/down” with the shortcut moves it like Alt+Shift+arrows, disabled at the end of the list; the caret stays in the field and each move is one undo step', async () => {
-  await openFirstCvWithPages()
+  await openFirstCv()
   const bullets = window.locator('.preview .cv-pages [data-field-key^="experience:e1:bullet:"]')
   const before = await bullets.allTextContents()
   const third = before[2]!
@@ -2304,11 +2358,12 @@ test('a right-click or Shift+F10 in a bullet, a list item or a contact opens its
   await window.keyboard.press('Meta+z')
   await expect(bullets).toHaveText(before)
 
-  // Element listy: ostatni ma wyłączone „Move … down”; lista nie ma uchwytu, więc w menu są tylko przeniesienia.
+  // Element listy: ostatni ma wyłączone „Move … down”; lista nie ma uchwytu, więc w menu są tylko przeniesienia i „Remove …”.
   await clickAtCharacter(itemField(2), 2)
   await window.keyboard.press('Shift+F10')
   const item = fieldMenu('item 2')
-  await expect(item.getByRole('menuitem')).toHaveCount(2)
+  await expect(item.getByRole('menuitem')).toHaveCount(3)
+  await expect(item.getByRole('menuitem').last()).toHaveAccessibleName('Remove item 2')
   await expect(item.getByRole('menuitem', { name: 'Move item 2 down', exact: true })).toBeDisabled()
   await window.keyboard.press('Enter')
   await expect(itemField(1)).toHaveText('German – B2')
@@ -2342,6 +2397,68 @@ test('a right-click or Shift+F10 in a bullet, a list item or a contact opens its
   await expect(labelField(2)).toHaveText('LinkedIn')
   await expect.poll(async () => (await caret())?.key).toMatch(/^contact:c3:/)
   await expect(announcement()).toHaveText('Moved contact 3 to position 2 of 4.')
+})
+
+test('“Remove bullet …” and “Remove item …” in the field menu remove a non-empty element with “Removed.” and Undo; the caret goes to the next element or else the previous one, Undo puts it back in the element; each removal is one undo step', async () => {
+  await openFirstCv()
+  const removed = window.getByRole('status').filter({ hasText: 'Removed.' })
+  const bullets = window.locator('.preview .cv-pages [data-field-key^="experience:e1:bullet:"]')
+  const before = await bullets.allTextContents()
+  const without = (index: number) => before.filter((_, at) => at !== index)
+
+  // Prawy przycisk w środkowym punkcie: „Remove bullet 2” po przeniesieniach, przed menu uchwytu wpisu.
+  await bulletField(2).click({ button: 'right' })
+  const menu = fieldMenu('bullet 2')
+  await expect(menu.getByRole('menuitem').nth(2)).toHaveAccessibleName('Remove bullet 2')
+  await menu.getByRole('menuitem', { name: 'Remove bullet 2', exact: true }).click()
+  await expect(menu).toHaveCount(0)
+  await expect(bullets).toHaveText(without(1))
+  await expect.poll(async () => (await savedPositions())[0]!.bullets.map((bullet) => bullet.text)).toEqual(without(1))
+  await expect(removed).toBeVisible()
+  await expect(removed.getByRole('button', { name: 'Undo' })).not.toBeFocused()
+  // Kursor na początku następnego punktu.
+  await expect.poll(caret).toEqual({ key: 'experience:e1:bullet:e1-b3', offset: 0, collapsed: true })
+
+  // „Undo” przywraca punkt z kursorem na jego końcu; komunikat znika.
+  await removed.getByRole('button', { name: 'Undo' }).click()
+  await expect(bullets).toHaveText(before)
+  await expect.poll(caret).toEqual({ key: 'experience:e1:bullet:e1-b2', offset: before[1]!.length, collapsed: true })
+  await expect(removed).toHaveCount(0)
+  // Jeden krok: ponowienie usuwa punkt, cofnięcie przywraca.
+  await window.keyboard.press('Meta+Shift+z')
+  await expect(bullets).toHaveText(without(1))
+  await window.keyboard.press('Meta+z')
+  await expect(bullets).toHaveText(before)
+
+  // Ostatni punkt z klawiatury (Shift+F10): kursor na końcu poprzedniego.
+  await clickAtCharacter(bulletField(8), 2)
+  await window.keyboard.press('Shift+F10')
+  await fieldMenu('bullet 8').getByRole('menuitem', { name: 'Remove bullet 8', exact: true }).click()
+  await expect(bullets).toHaveText(without(7))
+  await expect(removed).toBeVisible()
+  await expect.poll(caret).toEqual({ key: 'experience:e1:bullet:e1-b7', offset: before[6]!.length, collapsed: true })
+  await window.keyboard.press('Meta+z')
+  await expect(bullets).toHaveText(before)
+  await expect(removed).toHaveCount(0)
+
+  // Element listy: kursor w następnym; po ostatnim elemencie sekcja znika ze stron, a fokus nie ginie.
+  await itemField(1).click({ button: 'right' })
+  await fieldMenu('item 1').getByRole('menuitem', { name: 'Remove item 1', exact: true }).click()
+  await expect(itemField(1)).toHaveText('German – B2')
+  await expect.poll(() => savedListItems('languages')).toEqual(['German – B2'])
+  await expect(removed).toBeVisible()
+  await expect.poll(caret).toEqual({ key: 'list:l2:text', offset: 0, collapsed: true })
+  await window.keyboard.press('Shift+F10')
+  await fieldMenu('item 1').getByRole('menuitem', { name: 'Remove item 1', exact: true }).click()
+  await expect(itemField(1)).toHaveCount(0)
+  await expect.poll(() => savedListItems('languages')).toEqual([])
+  await expect.poll(() => window.evaluate('document.activeElement !== document.body')).toBe(true)
+  await removed.getByRole('button', { name: 'Undo' }).click()
+  await expect(itemField(1)).toHaveText('German – B2')
+  await expect.poll(caret).toEqual({ key: 'list:l2:text', offset: 'German – B2'.length, collapsed: true })
+  await window.keyboard.press('Meta+z')
+  await expect(itemField(1)).toHaveText('English – native')
+  await expect(itemField(2)).toHaveText('German – B2')
 })
 
 // ---------- Dodawanie na stronach: pigułki „+”, pasek „Add to CV”, puste CV ----------
@@ -2484,7 +2601,6 @@ test('“Photo” in the “Add to CV” bar opens the file picker at once: a fi
 test('the “+” pill under a section adds an entry with the caret in its job title on the page; a list item gets the caret in its text', async () => {
   await openFirstCv()
   await window.setViewportSize({ width: 1600, height: 1000 })
-  const form = window.locator('.editor-form')
   const position = pill('Position')
   // Niewidoczna, dopóki kursor nie jest nad sekcją; najechanie na wpis sekcji ją pokazuje.
   await expect(position).toHaveCSS('opacity', '0')
@@ -2506,7 +2622,7 @@ test('the “+” pill under a section adds an entry with the caret in its job t
   // Nowy, pusty wpis odsłonięty pod ostatnim wpisem sekcji, z kursorem w stanowisku – bez karty.
   await expect(roleField('New position')).toBeFocused()
   await expect(window.getByRole('dialog')).toHaveCount(0)
-  await expect(form.getByLabel('Job title')).toHaveCount(5)
+  await expect.poll(async () => (await savedPositions()).length).toBe(5)
   await window.keyboard.type('Buyer')
   await expect(window.locator('.preview .cv-page .cv-role', { hasText: /^Buyer$/ })).toHaveCount(1)
   await expect(roleField('Buyer')).toBeFocused()
@@ -2598,14 +2714,13 @@ test('a CV is edited with the keyboard alone: the start hint, page fields with E
   await window.keyboard.press('Meta+z')
   await expect(end).not.toHaveText('present')
 
-  // Na stronie: wszystko, co wpisano; bez CV form przez cały czas.
+  // Na stronie: wszystko, co wpisano.
   await window.keyboard.press('Escape')
   await expect(pages).toBeFocused()
   await expect(pageName()).toHaveText('Jane Doe')
   await expect(window.locator('.preview .cv-page .cv-role')).toHaveText(['Buyer'])
   await expect(window.locator('.preview .cv-page .cv-company')).toHaveText('Acme – Leeds')
   await expect(window.locator('.preview .cv-page li')).toHaveText(['Negotiated contracts.', 'Cut costs.'])
-  await expect(window.locator('.editor-form')).toHaveCount(0)
 })
 
 test('a full CV is built from a new CV with the pages and the CV elements list, without any card and without the CV form: every field of the Sample CV is on the page or in a Field popover, and Edit mode then splits the pages like Preview mode', async () => {
@@ -2613,10 +2728,6 @@ test('a full CV is built from a new CV with the pages and the CV elements list, 
   await openNewCv()
   await expect(cvElements()).toBeVisible()
   const bar = (name: string) => addBar().getByRole('button', { name, exact: true })
-  // Bez CV form – przez cały czas (Edit card nie ma w ogóle).
-  const expectNoForms = async () => {
-    await expect(window.locator('.editor-form')).toHaveCount(0)
-  }
 
   // Imię i nazwisko z podpowiedzi w pustym CV.
   await startHint().click()
@@ -2646,7 +2757,6 @@ test('a full CV is built from a new CV with the pages and the CV elements list, 
   await window.keyboard.press('Enter')
   await expect(pageField('Contact value 3')).toBeFocused()
   await window.keyboard.type('jane.example')
-  await expectNoForms()
 
   await bar('Summary').click()
   await expect(pageField('Summary')).toBeFocused()
@@ -2694,7 +2804,6 @@ test('a full CV is built from a new CV with the pages and the CV elements list, 
   await pill('Position').click()
   await expect(roleField('New position')).toBeFocused()
   await window.keyboard.type('Buyer')
-  await expectNoForms()
 
   await showDocumentPanel()
   await elementButton('Education').click()
@@ -2732,7 +2841,6 @@ test('a full CV is built from a new CV with the pages and the CV elements list, 
 
   // Wszystko jest na stronach – pasek znika.
   await expect(addBar()).toHaveCount(0)
-  await expectNoForms()
 
   // Podział stron w Edit mode jak w Preview mode: te same strony i te same bloki na nich – także po kilku stronach.
   for (let copy = 0; copy < 3; copy++) {
@@ -2753,7 +2861,6 @@ test('a full CV is built from a new CV with the pages and the CV elements list, 
   await expect.poll(focusedKey).toBeNull()
   const edit = await pageSplit()
   expect(edit.length).toBeGreaterThan(1)
-  await expectNoForms()
   await window.keyboard.press('Meta+Shift+P')
   await expect(previewButton()).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(pageSplit).toEqual(edit)
@@ -2809,15 +2916,11 @@ const sectionRows = () => elementRows().filter({ has: window.getByRole('button',
 const sectionNames = async () => (await sectionRows().allTextContents()).map((text) => text.replace(/(hidden|empty)?\d*$/, ''))
 const pageSectionTitles = () => window.locator('.preview .cv-page .cv-section-title').allTextContents()
 const sampleElements = [/^Header$/, /^Photo$/, /^Work experience4$/, /^Education2$/, /^Skills5$/, /^Languages2$/, /^Interestshidden1$/, /^Consent clausehidden$/]
-const savedSidebar = async () =>
-  (JSON.parse(await readFile(join(outputDir, 'user-data', 'settings.json'), 'utf8').catch(() => '{}')) as { editorSidebar?: string })
-    .editorSidebar
 
 test('there is no Outline: the Inspector’s “CV elements” list shows the header, the photo, every section in CV order with its marks and entry count, and the consent clause; a click on a section opens its panel, scrolls to it and puts the caret at the end of its title', async () => {
   await window.setViewportSize({ width: 1600, height: 1000 })
-  await openFirstCvWithPages()
+  await openFirstCv()
   await expect(window.getByRole('navigation', { name: 'Outline' })).toHaveCount(0)
-  await expect(window.locator('.editor-form')).toHaveCount(0)
   await expect(inspectorGroup('CV elements')).toHaveAttribute('aria-expanded', 'true')
   await expect(elementRows()).toHaveText(sampleElements)
 
@@ -2863,7 +2966,7 @@ test('there is no Outline: the Inspector’s “CV elements” list shows the he
 
 test('the “Show on CV” switch hides and shows a section, which stays in the list marked hidden; a click on a hidden section opens its panel without the caret on the pages; each change is one undo step', async () => {
   await window.setViewportSize({ width: 1600, height: 1000 })
-  await openFirstCvWithPages()
+  await openFirstCv()
   const onPage = (name: string) => window.locator('.preview .cv-page .cv-section-title', { hasText: new RegExp(`^${name}$`) })
 
   await elementSwitch('Skills').click()
@@ -2907,7 +3010,7 @@ test('the “Show on CV” switch hides and shows a section, which stays in the 
 
 test('“Hide photo” in the photo popover takes the photo off the pages, the PDF and “Add to CV” but keeps it: the CV elements list marks it hidden and its “Show photo on CV” switch brings back the same image; each change is one undo step', async () => {
   await window.setViewportSize({ width: 1600, height: 1000 })
-  await openFirstCvWithPages()
+  await openFirstCv()
   const photo = window.locator('.preview .cv-page .cv-photo')
   const image = await photo.getAttribute('src')
 
@@ -2991,7 +3094,7 @@ test('without a photo the “Photo” row has no switch and picks a photo like �
 })
 
 test('sections are reordered in the CV elements list by dragging and from the handle menu (also with Shift+F10), also the hidden ones, and “New page before this section” is set there; the pages follow and each change is one undo step', async () => {
-  await openFirstCvWithPages()
+  await openFirstCv()
   const original = ['Work experience', 'Education', 'Skills', 'Languages', 'Interests']
   await expect.poll(sectionNames).toEqual(original)
 
@@ -3088,7 +3191,7 @@ test('in a new CV the CV elements list marks the empty sections; a click on one 
 })
 
 test('in Preview mode the CV elements rows do not go into editing and have no handles, but the switches work and are one undo step each', async () => {
-  await openFirstCvWithPages()
+  await openFirstCv()
   await previewButton().click()
   await expectPreviewMode()
   await expect(elementRows()).toHaveText(sampleElements)
@@ -3132,7 +3235,7 @@ const focusVisible = (locator: Locator) =>
 
 test('the CV elements rows, section handles and switches are reached with Tab in list order, each with a visible focus', async () => {
   await window.setViewportSize({ width: 1600, height: 1000 })
-  await openFirstCvWithPages()
+  await openFirstCv()
   await expect(cvElements()).toBeVisible()
   const sections = ['Work experience', 'Education', 'Skills', 'Languages', 'Interests']
   const order = [
@@ -3166,7 +3269,7 @@ async function clickPagesBackground() {
 
 test('a click on a part of the CV on the page opens its panel with the path “‹ Document / name”: a section title or an entry – its section, the name – the header, the photo – the photo; a click in the Inspector keeps it, and a click on the page background or “‹ Document” returns to the Document panel', async () => {
   await window.setViewportSize({ width: 1600, height: 1000 })
-  await openFirstCvWithPages()
+  await openFirstCv()
   await expect(panelTitle()).toHaveText('Document')
   await expect(backToDocument()).toHaveCount(0)
 
@@ -3218,7 +3321,7 @@ const pageOfSection = (title: string) =>
 
 test('a click on a section in the CV elements list opens its panel, also for a hidden or an empty section that is not on the pages: the focus goes to the panel, or into the section on the page when it is there', async () => {
   await window.setViewportSize({ width: 1600, height: 1000 })
-  await openFirstCvWithPages()
+  await openFirstCv()
 
   // Ukryta sekcja: panel z wyłączonym „Show “Interests” on CV”; pozycji nie ma na stronach, więc są nieaktywne.
   await elementButton('Interests').click()
@@ -3248,7 +3351,7 @@ test('in a new CV a click on an empty section in the CV elements list opens its 
 
 test('the section panel renames the section, shows and hides it, starts it on a new page and moves it up and down with its position; each change is one undo step, and its items list shows the entry titles and puts the caret in an entry on the page', async () => {
   await window.setViewportSize({ width: 1600, height: 1000 })
-  await openFirstCvWithPages()
+  await openFirstCv()
   await titleField('Education').click()
   await expect(panelTitle()).toHaveText('Education')
 
@@ -3318,7 +3421,7 @@ test.describe('adding from the section panel', () => {
 
   test('in a non-empty section “+ Education” adds an entry at the end with the caret in it on the page, and one undo removes it', async () => {
     await window.setViewportSize({ width: 1600, height: 1000 })
-    await openFirstCvWithPages()
+    await openFirstCv()
     await titleField('Education').click()
     await expect(panelTitle()).toHaveText('Education')
     await expect(inspector().getByText('This section is empty', { exact: true })).toHaveCount(0)
@@ -3351,7 +3454,7 @@ test.describe('adding from the section panel', () => {
 
   test('in a hidden section “+ Item” shows it and adds an element with the caret in it, and one undo hides it again without the element', async () => {
     await window.setViewportSize({ width: 1600, height: 1000 })
-    await openFirstCvWithPages()
+    await openFirstCv()
     await elementButton('Interests').click()
     await expect(panelTitle()).toHaveText('Interests')
     await expect(sectionShown('Interests')).not.toBeChecked()
@@ -3394,7 +3497,7 @@ test.describe('adding from the section panel', () => {
 })
 
 test('in Preview mode the Inspector shows only the Document panel, and back in Edit mode it starts from the Document panel', async () => {
-  await openFirstCvWithPages()
+  await openFirstCv()
   await titleField('Education').click()
   await expect(panelTitle()).toHaveText('Education')
   await previewButton().click()
@@ -3418,7 +3521,7 @@ test.describe('Inspector panels of the header, the photo and the consent clause'
 
   test('the header panel goes to the full name, the contacts (with their count) and the summary on the page, adds a contact with the caret in it and shows and hides the photo; each change is one undo step', async () => {
     await window.setViewportSize({ width: 1600, height: 1000 })
-    await openFirstCvWithPages()
+    await openFirstCv()
     await elementButton('Header').click()
     await expect(panelTitle()).toHaveText('Header')
 
@@ -3487,7 +3590,7 @@ test.describe('Inspector panels of the header, the photo and the consent clause'
   test('the photo panel changes and crops the photo in the same dialog as the page, hides and shows it keeping the image, and removes it with “Removed. Undo”; without a photo it adds one', async () => {
     await window.setViewportSize({ width: 1600, height: 1000 })
     const photoPath = await writeRedBluePhoto()
-    await openFirstCvWithPages()
+    await openFirstCv()
     const photo = window.locator('.preview .cv-page .cv-photo')
     const cropper = window.getByRole('dialog', { name: 'Crop photo' })
     const removed = window.getByRole('status').filter({ hasText: 'Removed.' })
@@ -3555,7 +3658,7 @@ test.describe('Inspector panels of the header, the photo and the consent clause'
 
   test('the consent panel switches the clause on and off, goes to its text on the page, saves the text as a new clause and picks a clause from the library; each change is one undo step', async () => {
     await window.setViewportSize({ width: 1600, height: 1000 })
-    await openFirstCvWithPages()
+    await openFirstCv()
     const pageConsent = window.locator('.preview .cv-page .cv-consent')
     const library = inspector().getByRole('combobox', { name: 'Clause from the library', exact: true })
     const editOnPage = panelButton('Edit on the page')
@@ -3612,42 +3715,48 @@ test.describe('Inspector panels of the header, the photo and the consent clause'
   })
 })
 
-test('the sidebar holds only the CV form, collapsed to a rail by default; the rail and the form are an app preference kept across restarts, a saved Outline opens as the rail, and Preview mode has no sidebar', async () => {
-  // Plik ustawień z wcześniejszej wersji: wybrany Outline, którego już nie ma.
+test('a settings file from a version with the CV form (form width, sidebar “form”) still opens the editor with the pages and the Inspector, no sidebar, and keeps the clause library; the obsolete preferences go with the next save', async () => {
+  // Plik ustawień z wcześniejszej wersji: CV form rozwinięty, własna szerokość formularza i klauzula w bibliotece.
   await app.close()
+  const settingsPath = join(outputDir, 'user-data', 'settings.json')
   await mkdir(join(outputDir, 'user-data'), { recursive: true })
+  const clause = { id: 'clause-1', name: 'Recruitment', text: 'I agree to the processing of my personal data.' }
   await writeFile(
-    join(outputDir, 'user-data', 'settings.json'),
-    JSON.stringify({ schemaVersion: 1, clauses: [], defaultClauseId: null, editorSidebar: 'outline' })
+    settingsPath,
+    JSON.stringify({ schemaVersion: 1, clauses: [clause], defaultClauseId: null, editorSidebar: 'form', formWidth: 520 })
   )
   await launch()
-  await openFirstCvWithPages()
-  // Lokatory od bieżącego okna – po ponownym uruchomieniu aplikacji to inne okno.
-  const panes = () => window.locator('.editor-panes')
-  const rail = () => window.getByRole('complementary', { name: 'Sidebar' })
-  const form = () => window.locator('.editor-form')
-  await expect(rail()).toBeVisible()
-  expect((await rail().boundingBox())!.width).toBeCloseTo(44, 0)
-  await expect(form()).toHaveCount(0)
-  await expect(panes().getByRole('button', { name: 'Outline' })).toHaveCount(0)
+  await openFirstCv()
+  await expectEditMode()
+  await expect(window.getByRole('complementary', { name: 'Sidebar' })).toHaveCount(0)
+  await expect(window.locator('.editor-panes').getByRole('button', { name: 'Form', exact: true })).toHaveCount(0)
+  await expect(window.getByRole('separator', { name: 'Resize the form and the preview' })).toHaveCount(0)
+  // Strony od lewej krawędzi panelu edytora, Inspector po prawej – jak bez starego pliku.
+  const panesBox = (await window.locator('.editor-panes').boundingBox())!
+  const pagesBox = (await window.locator('.preview').boundingBox())!
+  expect(pagesBox.x).toBeCloseTo(panesBox.x, 0)
+  await expect(inspector()).toBeVisible()
 
-  await rail().getByRole('button', { name: 'Form', exact: true }).click()
-  await expect(form()).toBeVisible()
-  await expect(rail()).toHaveCount(0)
-  await expect(panes().getByRole('button', { name: 'Collapse' })).toBeFocused()
-  await expect.poll(savedSidebar).toBe('form')
-  await app.close()
-  await launch()
-  await openFirstCvWithPages()
-  await expect(form()).toBeVisible()
+  // Biblioteka klauzul z pliku działa: klauzula do wyboru w panelu klauzuli.
+  await showDocumentPanel()
+  await elementSwitch('Consent clause').check()
+  await elementButton('Consent clause').click()
+  const library = inspector().getByRole('combobox', { name: 'Clause from the library', exact: true })
+  await library.selectOption({ label: 'Recruitment' })
+  await expect(window.locator('.preview .cv-page .cv-consent')).toHaveText(clause.text)
 
-  await panes().getByRole('button', { name: 'Collapse' }).click()
-  await expect(rail()).toBeVisible()
-  await expect(rail().getByRole('button', { name: 'Form', exact: true })).toBeFocused()
-  await expect.poll(savedSidebar).toBe('collapsed')
+  // Zapis ustawień (tu: nowa klauzula) zostawia klauzule, a przestarzałych pól już nie ma.
+  await inspector().getByRole('button', { name: 'Save as new clause', exact: true }).click()
+  await window.keyboard.type('Copy')
+  await window.keyboard.press('Enter')
+  await expect(library.locator('option:checked')).toHaveText('Copy')
+  await expect
+    .poll(async () => JSON.parse(await readFile(settingsPath, 'utf8')) as Record<string, unknown>)
+    .toEqual(expect.objectContaining({ clauses: [clause, expect.objectContaining({ name: 'Copy', text: clause.text })] }))
+  const saved = JSON.parse(await readFile(settingsPath, 'utf8')) as Record<string, unknown>
+  expect(saved).not.toHaveProperty('editorSidebar')
+  expect(saved).not.toHaveProperty('formWidth')
 
   await window.keyboard.press('Meta+Shift+P')
   await expectPreviewMode()
-  await expect(form()).toHaveCount(0)
-  await expect(rail()).toHaveCount(0)
 })

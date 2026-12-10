@@ -5,7 +5,7 @@ import { sampleCvs } from '../src/renderer/src/domain/sampleCv'
 import type { CvDocument, ExperienceItem } from '../src/renderer/src/domain/schema'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 
-// Pomiar wydajności dużego CV (ticket #72, próg 100 ms – zob. .docs/spec.md, sekcja „Pomiar”): pisanie w CV form i na
+// Pomiar wydajności dużego CV (ticket #72, próg 100 ms – zob. .docs/spec.md, sekcja „Pomiar”): pisanie na
 // stronach w Page fields oraz wejście we wpis z pustym polem (docs/specs/wysiwyg-editing.md, W23, AC 10).
 // Opcjonalny: pomijany bez `MOJE_CV_PERF=1`, bo czasy zależą od sprzętu i w CI byłyby niestabilne. Asercje sprawdzają
 // tylko poprawność fixture'a; progi ocenia człowiek na M1. Uruchamiać na zbudowanej aplikacji, nigdy na serwerze
@@ -115,31 +115,14 @@ function stats(values: number[]): Stats {
   return { count: sorted.length, median: round(at(0.5)), p95: round(at(0.95)), max: round(sorted.at(-1) ?? NaN) }
 }
 
-// Gdzie się pisze: CV form (przebieg z ticketu #72) albo Page fields na stronach (docs/specs/wysiwyg-editing.md, W23).
+// Gdzie się pisze: Page fields na stronach (docs/specs/wysiwyg-editing.md, W23); CV form z przebiegu z ticketu #72
+// już nie ma (#135).
 // `type` pisze `typed` w podsumowaniu i w punkcie 1 ostatniego stanowiska (na ostatniej stronie), potem `paused` w tym
 // samym punkcie.
 type TypingPath = { label: string; prepare: () => Promise<void>; type: (typed: string, paused: string) => Promise<void> }
 
-const typingInForm: TypingPath = {
-  label: 'CV form',
-  // Pisanie w CV form (domyślnie pasek boczny zwinięty do szyny).
-  prepare: () => window.locator('.editor-panes').getByRole('button', { name: 'Form', exact: true }).click(),
-  type: async (typed, paused) => {
-    const summary = window.locator('.editor-form').getByLabel('Summary')
-    await summary.click()
-    await summary.pressSequentially(typed, { delay: 150 })
-    const lastBullet = window
-      .locator('.form fieldset', { hasText: LAST_ROLE })
-      .getByRole('textbox', { name: 'Bullet 1', exact: true })
-    await lastBullet.scrollIntoViewIfNeeded()
-    await lastBullet.click()
-    await lastBullet.pressSequentially(typed, { delay: 150 })
-    await lastBullet.pressSequentially(paused, { delay: 800 })
-  }
-}
-
 // Na stronach (Page fields): podsumowanie na pierwszej stronie, potem punkt 1 ostatniego stanowiska (na ostatniej
-// stronie, kawałek S2). Domyślny pasek boczny (szyna), czyli strony szersze niż obok CV form;
+// stronie, kawałek S2);
 // `cv:keystroke-to-preview` mierzy pisanie na stronie (`markInput` z `input` pól, PreviewPane).
 const typingOnPage: TypingPath = {
   label: 'pages',
@@ -158,7 +141,7 @@ const typingOnPage: TypingPath = {
   }
 }
 
-for (const path of [typingInForm, typingOnPage]) {
+for (const path of [typingOnPage]) {
   test(`a 4+ page CV with a photo, typing in the ${path.label}: keystroke-to-preview time, autosave time in the main process and long tasks`, async () => {
     test.setTimeout(180_000)
     const photo = await photoDataUrl()

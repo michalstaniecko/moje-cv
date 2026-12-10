@@ -70,8 +70,6 @@ body {
 .export-notice,
 .export-dialog,
 .library,
-.editor-form,
-.editor-rail,
 .row-menu,
 .field-popover,
 .edit-pill,
@@ -937,10 +935,9 @@ textarea:focus-visible {
 .editor-panes {
   position: relative;
   display: grid;
-  /* --sidebar-width: szyna (44 px) albo CV form (--form-width z separatora, editor/PaneSeparator.tsx)
-     – canvas/EditorSidebar.tsx. Ostatnia kolumna to Inspector o stałej szerokości (inspector/Inspector.tsx). */
+  /* Strony i Inspector o stałej szerokości (inspector/Inspector.tsx) – w obu trybach. */
   --inspector-width: clamp(284px, 24vw, 320px);
-  grid-template-columns: var(--sidebar-width, 240px) minmax(0, 1fr) var(--inspector-width);
+  grid-template-columns: minmax(0, 1fr) var(--inspector-width);
   flex: 1;
   min-height: 0;
   /* Zabezpieczenie: nic z paneli nie rozszerza ekranu (.app-screen), więc ekran edytora nigdy się nie przewija.
@@ -951,27 +948,9 @@ textarea:focus-visible {
 /* `position: relative` jest konieczne: bez niego blokiem zawierającym elementów `position: absolute` w panelu
    (.visually-hidden, .cv-measure, kropki szablonu) jest .editor-panes, a wtedy panel ich nie przycina i wystają
    poza niego, dając ekranowi własny pasek przewijania (panele odjeżdżały spod paska narzędzi). */
-.editor-panes > :not(.pane-separator, .removal-message-anchor, .removal-message) {
+.editor-panes > :not(.removal-message-anchor, .removal-message) {
   position: relative;
   overflow: auto;
-}
-
-/* Separator leży na krawędzi formularza i nie zajmuje kolumny; szerszy od linii obramowania, żeby łatwo go chwycić. */
-.pane-separator {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--form-width, 440px) - 3px);
-  z-index: 1;
-  width: 6px;
-  cursor: col-resize;
-  touch-action: none;
-}
-
-.pane-separator:hover,
-.pane-separator:focus-visible {
-  background: var(--ui-focus-ring);
-  outline: none;
 }
 
 .toolbar-status {
@@ -979,72 +958,8 @@ textarea:focus-visible {
   color: var(--ui-text-muted);
 }
 
-/* W Preview mode nie ma paska bocznego ani separatora: strony i Inspector. */
-.editor-panes--preview {
-  grid-template-columns: minmax(0, 1fr) var(--inspector-width);
-}
-
-/* ---------- Formularz edytora ---------- */
-/* Kolumna z formularzem i przełącznikiem paska bocznego przyklejonym do dołu (.sidebar-footer). */
-.editor-form {
-  display: flex;
-  flex-direction: column;
-  background: var(--ui-app-bg);
-  border-right: 1px solid var(--ui-border);
-}
-
-.editor-form > .form {
-  flex: 1 0 auto;
-}
-
-/* ---------- Pasek boczny: CV form albo szyna (canvas/EditorSidebar.tsx) ----------
-   Dół CV form: „Zwiń” przy prawej krawędzi, przyklejony do dołu przewijanej kolumny. */
-.sidebar-footer {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  justify-content: flex-end;
-  padding: 8px;
-  background: var(--ui-app-bg);
-  border-top: 1px solid var(--ui-border);
-}
-
-.sidebar-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  color: var(--ui-text-muted);
-  background: transparent;
-  border-color: transparent;
-}
-
-.sidebar-icon-button:hover:not(:disabled) {
-  color: var(--ui-text);
-  border-color: transparent;
-}
-
-/* Zwinięty pasek boczny: ikona CV form u góry. */
-.editor-panes > .editor-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 12px 0 8px;
-  overflow: hidden;
-  background: var(--ui-app-bg);
-  border-right: 1px solid var(--ui-border);
-}
-
 .form {
   padding: 16px 20px 40px;
-}
-
-.form-section {
-  margin-bottom: 24px;
 }
 
 .form-section-title {
@@ -1061,8 +976,7 @@ textarea:focus-visible {
   margin-bottom: 10px;
 }
 
-.form-field > span,
-.form-bullets > span {
+.form-field > span {
   color: var(--ui-text-muted);
   font-size: 12px;
 }
@@ -1596,7 +1510,7 @@ button.cv-element-name:hover:not(:disabled) {
   outline-offset: 2px;
 }
 
-/* Miniatura to papier CV: zostaje biała niezależnie od wyglądu interfejsu. Leży w .editor-form, więc odwraca
+/* Miniatura to papier CV: zostaje biała niezależnie od wyglądu interfejsu. Leży w Inspektorze, więc odwraca
    odziedziczone `color-scheme` i kolor tekstu, żeby wyglądała jak strona w podglądzie i w PDF. */
 .template-thumbnail {
   position: relative;
@@ -1615,29 +1529,6 @@ button.cv-element-name:hover:not(:disabled) {
   transform-origin: top left;
 }
 
-.form-group {
-  min-width: 0;
-  margin: 0 0 12px;
-  padding: 10px 12px 12px;
-  background: var(--ui-panel-bg);
-  border: 1px solid var(--ui-border);
-  border-radius: 6px;
-}
-
-.form-group legend {
-  display: flex;
-  gap: 6px;
-  padding: 0 4px;
-  font-weight: 600;
-}
-
-/* Nagłówek wpisu z uchwytem wiersza: uchwyt przy pierwszej linii nazwy. Linia ma wysokość uchwytu (24 px), więc
-   jednoliniowa nazwa stoi na środku uchwytu, a dłuższa, zawinięta, nie ściąga go w dół. */
-.form-group legend:has(.row-handle) {
-  align-items: flex-start;
-  line-height: 24px;
-}
-
 .form-row {
   display: flex;
   align-items: flex-start;
@@ -1650,17 +1541,6 @@ button.cv-element-name:hover:not(:disabled) {
 .form-row > button {
   flex-shrink: 0;
   white-space: nowrap;
-}
-
-.photo-field {
-  align-items: center;
-}
-
-.photo-thumbnail {
-  width: 42px;
-  aspect-ratio: 3 / 4;
-  object-fit: cover;
-  border: 1px solid var(--ui-border);
 }
 
 .form-error {
@@ -1695,46 +1575,12 @@ button.cv-element-name:hover:not(:disabled) {
   outline-offset: 2px;
 }
 
-.form-row > input.form-contact-label {
-  flex: 0 0 110px;
-}
-
 .form-checkbox {
   display: flex;
   align-items: center;
   gap: 4px;
   padding-top: 22px;
   white-space: nowrap;
-}
-
-.form-bullets {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  margin-bottom: 12px;
-}
-
-.form-bullets .form-row {
-  align-self: stretch;
-  margin-bottom: 0;
-}
-
-.form-section-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.form .form-section-title-input {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-/* Ukryta sekcja zostaje w formularzu, wyszarzona – nie ma jej w podglądzie i PDF. */
-.form-section--hidden > :not(.form-section-header):not(.form-row) {
-  opacity: 0.5;
 }
 
 .form-row--spread {
@@ -1747,17 +1593,6 @@ button.cv-element-name:hover:not(:disabled) {
   padding-top: 0;
   /* Obok przycisku „Usuń …” etykieta może się zawinąć, żeby dłuższe tłumaczenia nie poszerzały formularza. */
   white-space: normal;
-}
-
-/* „Ukryj sekcję” i „Nowa strona przed tą sekcją”: przy dłuższych tłumaczeniach (de, it, ro, ru) druga przechodzi
-   do nowej linii zamiast poszerzać formularz. */
-.form-section > .form-row {
-  flex-wrap: wrap;
-  row-gap: 4px;
-}
-
-.form-section > .form-row .form-checkbox {
-  padding-top: 0;
 }
 
 /* Uchwyt wiersza listy z ręczną kolejnością: przeciąganie myszą i przycisk menu wiersza. Sama ikona (sześć kropek)
@@ -1791,11 +1626,6 @@ button.cv-element-name:hover:not(:disabled) {
   cursor: grabbing;
 }
 
-/* W punktach i elementach list uchwyt ma wysokość jednowierszowego pola obok, więc stoi przy jego pierwszej linii. */
-.form-bullets .row-handle {
-  height: calc(1lh + 2 * var(--ui-field-padding-y) + 2 * var(--ui-field-border-width));
-}
-
 /* Menu wiersza (wygląd wspólny z menu przy „Nowe CV”, wyżej). Leży w warstwie górnej (popover), a pozycję od uchwytu
    ustawia RowMenu. */
 .row-menu {
@@ -1819,18 +1649,6 @@ button.cv-element-name:hover:not(:disabled) {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-/* Usunięcie kontaktu: sama ikona ✕ (etykieta w podpowiedzi i dla czytnika ekranu). */
-.row-remove {
-  width: 24px;
-  padding: 3px 0;
-  color: var(--ui-text-muted);
-}
-
-.row-remove:hover:not(:disabled) {
-  color: var(--ui-error);
-  border-color: var(--ui-error);
 }
 
 /* ---------- Biblioteka klauzul ---------- */
@@ -1874,17 +1692,6 @@ button.cv-element-name:hover:not(:disabled) {
   border: 0;
 }
 
-.consent-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.consent-modified {
-  color: var(--ui-warning);
-  font-size: 12px;
-}
-
 /* Ostrzeżenie o odwróconych datach pod wierszem dat – informuje, nie blokuje. */
 .form-warning {
   margin: 0 0 8px;
@@ -1892,20 +1699,15 @@ button.cv-element-name:hover:not(:disabled) {
   font-size: 12px;
 }
 
-/* „Usunięto. Cofnij” pływa w lewym dolnym rogu panelu stron (obok paska bocznego, a w Preview mode przy lewej krawędzi),
-   wspólne dla stron i formularza. Kontener `role="status"` jest w warstwie górnej (popover, nad otwartym Field popover),
-   zakotwiczony w pustym elemencie w tym rogu; bez treści nie ma wymiarów, a czytnik ekranu ogłasza wstawioną treść. */
+/* „Usunięto. Cofnij” pływa w lewym dolnym rogu panelu stron, wspólne dla stron i Inspektora. Kontener `role="status"`
+   jest w warstwie górnej (popover, nad otwartym Field popover), zakotwiczony w pustym elemencie w tym rogu; bez treści nie ma wymiarów, a czytnik ekranu ogłasza wstawioną treść. */
 .removal-message-anchor {
   position: absolute;
   bottom: 16px;
-  left: calc(var(--sidebar-width, 240px) + 16px);
+  left: 16px;
   width: 0;
   height: 0;
   anchor-name: --removal-message;
-}
-
-.editor-panes--preview > .removal-message-anchor {
-  left: 16px;
 }
 
 .removal-message {

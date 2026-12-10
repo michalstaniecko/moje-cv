@@ -1,10 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { Dictionary } from '../../../../shared/i18n/en'
-import type { CvDocument } from '../../domain/schema'
 import { useDictionary } from '../../i18n'
 import type { CvEditor } from '../cvEditor'
 import { updateHeader } from '../documentEdits'
-import { useRemove } from '../removalUndo'
 import { clampView, cropRect, initialView, MAX_ZOOM, nudgeView, outputSize, PHOTO_ASPECT, type CropView } from '../photoCrop'
 
 type PickError = keyof Dictionary['editor']['photo']['errors']
@@ -21,8 +19,8 @@ const ARROW_DIRECTIONS: Record<string, [number, number]> = {
   ArrowDown: [0, 1]
 }
 
-// Wybór zdjęcia z dysku i kadrowanie przed zapisem (docs/specs/wysiwyg-editing.md, W13) – wspólne dla CV form
-// i Field popover zdjęcia na stronie. `pick` – systemowe okno wyboru pliku, potem okno kadrowania; `crop` – ponowne
+// Wybór zdjęcia z dysku i kadrowanie przed zapisem (docs/specs/wysiwyg-editing.md, W13) – wspólne dla Field popover
+// zdjęcia na stronie i panelu zdjęcia w Inspektorze. `pick` – systemowe okno wyboru pliku, potem okno kadrowania; `crop` – ponowne
 // kadrowanie zdjęcia z CV; `error` – nieudany wybór; `cropper` – okno kadrowania (modalny `dialog`) do wyrenderowania
 // przez użytkownika hooka. `onCropEnd` – okno kadrowania się zamknęło (zatwierdzone albo anulowane).
 export function usePhotoPicker(editor: CvEditor, { onCropEnd }: { onCropEnd?: () => void } = {}) {
@@ -87,44 +85,6 @@ export function usePhotoPicker(editor: CvEditor, { onCropEnd }: { onCropEnd?: ()
     />
   )
   return { pick, crop, error, cropper }
-}
-
-// Zdjęcie w nagłówku: wybór z dysku, kadrowanie przed zapisem i usunięcie (nagłówek bez kolumny na zdjęcie).
-// W CV form – grupa z legendą (na stronie – Field popover zdjęcia, canvas/PhotoPopover.tsx).
-// `data-entry-id="photo"`: tu wraca fokus po „Cofnij” usunięcia zdjęcia.
-export function PhotoField({
-  editor,
-  photo
-}: {
-  editor: CvEditor
-  photo: CvDocument['header']['photo']
-}) {
-  const t = useDictionary().editor.photo
-  const remove = useRemove()
-  const { pick, error, cropper } = usePhotoPicker(editor)
-
-  return (
-    <fieldset className="form-group" data-entry-id="photo">
-      <legend>{t.legend}</legend>
-      <div className="form-row photo-field">
-        {photo && <img className="photo-thumbnail" src={photo.dataUrl} alt={t.thumbnail} />}
-        <button type="button" onClick={() => void pick()}>
-          {photo ? t.change : t.choose}
-        </button>
-        {photo && (
-          <button type="button" onClick={() => remove(updateHeader({ photo: null }), { entryId: 'photo', listId: 'photo' })}>
-            {t.remove}
-          </button>
-        )}
-      </div>
-      {error && (
-        <p className="form-error" role="alert">
-          {t.errors[error]}
-        </p>
-      )}
-      {cropper}
-    </fieldset>
-  )
 }
 
 // Okno kadrowania: przeciąganie albo strzałki (na ramce z fokusem) przesuwają zdjęcie w kadrze, suwak powiększa.
